@@ -87,6 +87,12 @@ Do not transform several dimensions before the source idea is recognizable.
 An omitted expected attack must act as syncopation, fragmentation, breath,
 handoff, or arrival; otherwise it sounds forgotten.
 
+Use one reusable `gesture()` for the identity-bearing statement when the
+rhythm sits on a regular subdivision. Place the same object again before
+rewriting its contents. Treat `same()` as a deliberate rhythmic event, not as
+failed pitch invention, and distinguish it from `hold()` so rearticulation and
+sustain remain audible and testable.
+
 Write important pitches from anchors outward:
 
 1. place the focus and arrival;
@@ -108,9 +114,10 @@ When `top_target` already creates a designed upper line, add another
 foreground only for a clear answer, interruption, counterline, or handoff.
 Inspect actual onset overlap before blaming an instrument.
 
-A polyphony-capable foreground need not remain monophonic. Use selected dyads,
-chordal stops, or a voiced arrival as punctuation. Do not harmonize every
-attack or turn the line into continuous block chords.
+A polyphony-capable foreground need not remain monophonic. Mix `hit()` with
+selected `chord_hit(notes=2)` dyads, `chord_hit(notes=3)` triads, chordal
+stops, or a voiced arrival as punctuation. Do not harmonize every attack or
+turn the line into continuous block chords.
 
 ## Design the arrival
 

@@ -3,8 +3,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from .composition_models import (
@@ -90,6 +90,203 @@ def relative(semitones: int) -> PitchTarget:
 
 def root(alter: int = 0) -> PitchTarget:
     return chord(1, alter)
+
+
+def _positive_units(units: int) -> int:
+    if isinstance(units, bool) or not isinstance(units, int) or units <= 0:
+        raise ValueError("gesture step units must be a positive integer")
+    return units
+
+
+@dataclass(frozen=True)
+class GestureHit:
+    """One pitched attack occupying an exact number of gesture units."""
+
+    target: PitchTarget
+    units: int = 1
+    articulation: str = "normal"
+    accent: float = 0.72
+    contour: str = "free"
+    register_hint: int | None = None
+    importance: float = 0.5
+    function: str = ""
+
+
+@dataclass(frozen=True)
+class GestureSame:
+    """Rearticulate the preceding realized pitch after automatic advancement."""
+
+    units: int = 1
+    accent: float | None = None
+
+
+@dataclass(frozen=True)
+class GestureChordHit:
+    """A selected dyadic or chordal attack inside a foreground gesture."""
+
+    units: int = 1
+    notes: int = 2
+    omit_root: bool = True
+    low: int | None = None
+    high: int | None = None
+    top_target: PitchTarget | None = None
+    articulation: str = "normal"
+    accent: float = 0.64
+
+
+@dataclass(frozen=True)
+class GestureHold:
+    """Extend the immediately preceding sounding attack without rearticulation."""
+
+    units: int = 1
+
+
+@dataclass(frozen=True)
+class GestureRest:
+    """Advance the gesture cursor while leaving silence."""
+
+    units: int = 1
+
+
+GestureStep = (
+    GestureHit | GestureSame | GestureChordHit | GestureHold | GestureRest
+)
+
+
+@dataclass(frozen=True)
+class Gesture:
+    """A reusable, exact-grid foreground cell expanded to literal events."""
+
+    unit: Fraction
+    steps: tuple[GestureStep, ...]
+    motif: str | None = None
+
+    @property
+    def duration(self) -> Fraction:
+        return self.unit * sum(step.units for step in self.steps)
+
+
+def hit(
+    target: PitchTarget,
+    *,
+    units: int = 1,
+    articulation: str = "normal",
+    accent: float = 0.72,
+    contour: str = "free",
+    register_hint: int | None = None,
+    importance: float = 0.5,
+    function: str = "",
+) -> GestureHit:
+    """Create one single-note gesture attack."""
+
+    return GestureHit(
+        target=target,
+        units=_positive_units(units),
+        articulation=articulation,
+        accent=accent,
+        contour=contour,
+        register_hint=register_hint,
+        importance=importance,
+        function=function,
+    )
+
+
+def same(*, units: int = 1, accent: float | None = None) -> GestureSame:
+    """Create a fresh attack at the preceding realized single-note pitch."""
+
+    return GestureSame(units=_positive_units(units), accent=accent)
+
+
+def chord_hit(
+    *,
+    units: int = 1,
+    notes: int = 2,
+    omit_root: bool = True,
+    low: int | None = None,
+    high: int | None = None,
+    top_target: PitchTarget | None = None,
+    articulation: str = "normal",
+    accent: float = 0.64,
+) -> GestureChordHit:
+    """Create a functional dyad or chordal punctuation attack."""
+
+    if isinstance(notes, bool) or not isinstance(notes, int) or not 2 <= notes <= 8:
+        raise ValueError("gesture chord hits require between 2 and 8 notes")
+    return GestureChordHit(
+        units=_positive_units(units),
+        notes=notes,
+        omit_root=omit_root,
+        low=low,
+        high=high,
+        top_target=top_target,
+        articulation=articulation,
+        accent=accent,
+    )
+
+
+def hold(*, units: int = 1) -> GestureHold:
+    """Extend the active gesture attack without creating another attack."""
+
+    return GestureHold(units=_positive_units(units))
+
+
+def rest(*, units: int = 1) -> GestureRest:
+    """Create exact silence for an integer number of gesture units."""
+
+    return GestureRest(units=_positive_units(units))
+
+
+def gesture(
+    unit: TimeLike,
+    steps: Sequence[GestureStep],
+    *,
+    motif: str | None = None,
+) -> Gesture:
+    """Create a reusable cell whose cursor advances deterministically."""
+
+    unit_fraction = _fraction(unit)
+    if unit_fraction <= 0:
+        raise ValueError("gesture unit must be positive")
+    materialized = tuple(steps)
+    if not materialized:
+        raise ValueError("gesture requires at least one step")
+
+    sounding = False
+    last_attack = None
+    for index, step in enumerate(materialized):
+        if not isinstance(
+            step,
+            (GestureHit, GestureSame, GestureChordHit, GestureHold, GestureRest),
+        ):
+            raise TypeError(f"unsupported gesture step at index {index}")
+        _positive_units(step.units)
+        if isinstance(step, GestureHit):
+            sounding = True
+            last_attack = "pitched"
+        elif isinstance(step, GestureChordHit):
+            sounding = True
+            last_attack = "chord"
+        elif isinstance(step, GestureSame):
+            if last_attack != "pitched":
+                raise ValueError(
+                    "same() requires a preceding single-note hit in the gesture"
+                )
+            sounding = True
+        elif isinstance(step, GestureHold):
+            if not sounding:
+                raise ValueError(
+                    "hold() must immediately extend a sounding gesture step"
+                )
+        else:
+            sounding = False
+    return Gesture(unit=unit_fraction, steps=materialized, motif=motif)
+
+
+@dataclass
+class _PendingGestureEvent:
+    onset: Fraction
+    duration: Fraction
+    step: GestureHit | GestureChordHit
 
 
 @dataclass
@@ -204,6 +401,92 @@ class SegmentBuilder:
             raise ValueError("drum velocities must match onsets")
         for onset, velocity in zip(values, velocity_values, strict=True):
             self.drum(onset, duration, lane_or_pitch, velocity=velocity)
+        return self
+
+    def place(
+        self,
+        cell: Gesture,
+        onset: TimeLike,
+        *,
+        motif: str | None = None,
+    ) -> SegmentBuilder:
+        """Expand a reusable gesture into exact, literal segment events."""
+
+        cursor = _fraction(onset)
+        if cursor < 0:
+            raise ValueError("gesture onset cannot be negative")
+        pending: _PendingGestureEvent | None = None
+        last_hit: GestureHit | None = None
+        active_motif = motif if motif is not None else cell.motif
+
+        def flush() -> None:
+            nonlocal pending
+            if pending is None:
+                return
+            step = pending.step
+            if isinstance(step, GestureHit):
+                self.note(
+                    pending.onset,
+                    pending.duration,
+                    step.target,
+                    articulation=step.articulation,
+                    accent=step.accent,
+                    contour=step.contour,
+                    register_hint=step.register_hint,
+                    importance=step.importance,
+                    function=step.function,
+                    motif=active_motif,
+                )
+            else:
+                self.chord(
+                    pending.onset,
+                    pending.duration,
+                    notes=step.notes,
+                    omit_root=step.omit_root,
+                    low=step.low,
+                    high=step.high,
+                    top_target=step.top_target,
+                    articulation=step.articulation,
+                    accent=step.accent,
+                )
+            pending = None
+
+        for step in cell.steps:
+            span = cell.unit * step.units
+            if isinstance(step, GestureHold):
+                if pending is None:
+                    raise ValueError("hold() has no active event to extend")
+                pending.duration += span
+            elif isinstance(step, GestureRest):
+                flush()
+            elif isinstance(step, GestureChordHit):
+                flush()
+                pending = _PendingGestureEvent(cursor, span, step)
+                last_hit = None
+            else:
+                flush()
+                if isinstance(step, GestureSame):
+                    if last_hit is None:
+                        raise ValueError(
+                            "same() has no preceding single-note hit to repeat"
+                        )
+                    realized_step = replace(
+                        last_hit,
+                        target=relative(0),
+                        units=step.units,
+                        accent=(
+                            step.accent
+                            if step.accent is not None
+                            else last_hit.accent
+                        ),
+                        contour="hold",
+                    )
+                else:
+                    realized_step = step
+                pending = _PendingGestureEvent(cursor, span, realized_step)
+                last_hit = realized_step
+            cursor += span
+        flush()
         return self
 
     def end(self) -> SectionBuilder:

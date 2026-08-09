@@ -1,4 +1,4 @@
 interface:
   display_name: "BeatFlow"
-  short_description: "Compose and validate multi-track MIDI"
-  default_prompt: "Use $beatflow-skill to compose and export an original multi-track MIDI piece."
+  short_description: "Compose, evaluate, and export multi-track MIDI"
+  default_prompt: "Use $beatflow-skill to compose, evaluate, revise, and export an original multi-track MIDI piece."

@@ -20,6 +20,29 @@ Core helpers:
 - `midi(pitch)`: absolute MIDI pitch;
 - `relative(semitones)`: interval from the previous realized pitch.
 
+For reusable exact-grid foreground writing, use:
+
+- `gesture(unit, steps, motif=None)`: define one reusable rhythmic cell;
+- `hit(target, units=1, ...)`: create a single-note attack;
+- `same(units=1, accent=None)`: rearticulate the preceding realized pitch;
+- `hold(units=1)`: extend the active attack without rearticulation;
+- `rest(units=1)`: advance the cursor in silence;
+- `chord_hit(units=1, notes=2, ...)`: add a functional dyad, triad, or
+  chordal punctuation;
+- `segment.place(cell, onset)`: deterministically expand the cell into literal
+  `PitchedEvent` and `ChordEvent` objects.
+
+`units` is always an integer multiple of the gesture's exact `unit`. For
+example, `gesture(beat(1, 2), ...)` uses an eighth-note grid and
+`hit(scale(3), units=2)` occupies one quarter note. `same()` creates a new
+attack at the same realized pitch; `hold()` creates no attack. A reusable cell
+must be self-contained, so `same()` cannot be its first pitched step and
+`hold()` cannot follow silence. Use a polyphony-capable track when a foreground
+cell contains `chord_hit()`.
+
+Gesture cells are an authoring convenience, not another interchange format.
+Composition JSON remains a flat, exact event representation after expansion.
+
 ## Structure
 
 `SongBuilder` declares metadata, target duration, meter, key, PPQ, tracks, sections, timeline occurrences, and optional interactions.
@@ -128,7 +151,7 @@ support. See
 
 ## Events
 
-`note(onset, duration, target, ...)` creates a pitched event with articulation, accent, contour, register hint, importance, function text, and optional motif label.
+`note(onset, duration, target, ...)` creates a pitched event with articulation, accent, contour, register hint, importance, function text, and optional motif label. Use it directly for isolated events, irregular tuplets, or material that does not benefit from a reusable cell.
 
 `chord(onset, duration, ...)` requests a voicing with a note count, optional root omission, optional range, articulation, and accent. Set `top_target` to a functional or absolute pitch target when the highest voice must trace a designed line; it may introduce a tension not already named by the chord symbol. A functional target chooses a smooth in-range octave; an absolute target fixes the exact MIDI pitch.
 

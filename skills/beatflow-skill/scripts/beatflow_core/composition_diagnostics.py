@@ -2337,7 +2337,7 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
                 and metrics["duration_vocabulary"] <= 2
             ):
                 add(
-                    "warning",
+                    "info",
                     "rhythm",
                     "low_duration_vocabulary",
                     f"Segment '{segment.id}' uses very few explicit durations.",
@@ -2383,7 +2383,7 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
                 >= 0.7
             ):
                 add(
-                    "warning",
+                    "info",
                     "development",
                     "dominant_exact_bar_pattern",
                     f"One exact bar rhythm dominates segment '{segment.id}'.",
@@ -2496,8 +2496,20 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
             metrics = {
                 "notes": len(line),
                 "pitch_range": max(line) - min(line) if line else 0,
+                "same_pitch_ratio": _round(
+                    sum(value == 0 for value in intervals)
+                    / max(1, len(intervals))
+                ),
+                "pitch_change_ratio": _round(
+                    sum(value != 0 for value in intervals)
+                    / max(1, len(intervals))
+                ),
                 "step_ratio": _round(
-                    sum(abs(value) <= 2 for value in intervals)
+                    sum(0 < abs(value) <= 2 for value in intervals)
+                    / max(1, len(intervals))
+                ),
+                "semitone_motion_ratio": _round(
+                    sum(abs(value) == 1 for value in intervals)
                     / max(1, len(intervals))
                 ),
                 "large_leap_ratio": _round(
@@ -2599,7 +2611,7 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
                     >= 0.5
                 ):
                     add(
-                        "warning",
+                        "info",
                         "development",
                         "transposition_equivalent_foreground_loop",
                         (

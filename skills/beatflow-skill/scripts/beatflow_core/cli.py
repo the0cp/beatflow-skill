@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compact CLI for Composition 1.1 validation, diagnostics, and MIDI export."""
+"""Compact CLI for BeatFlow composition, MIDI export, and evaluation."""
 
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ from typing import Any
 from pydantic import ValidationError
 
 from . import __version__
+from .audition import create_audition_pack
 from .composition_compiler import CompositionCompileError, compile_composition
 from .composition_diagnostics import compare_compositions, diagnose_composition
 from .composition_models import Composition
 from .composition_validation import validate_composition
 from .inspect_midi import inspect_midi
+from .midi_profile import benchmark_midi, profile_midis
 from .models import Project
 from .renderer import RenderError, render_project
 from .validation import validate_project
@@ -389,10 +391,88 @@ def command_render_project(args: argparse.Namespace) -> int:
 def command_inspect(args: argparse.Namespace) -> int:
     try:
         payload = inspect_midi(args.midi)
-    except (OSError, ValueError) as error:
+    except (EOFError, OSError, ValueError) as error:
         _write_json({"inspected": False, "error": str(error)}, args.output)
         return 2
     _write_json(payload, args.output)
+    return 0
+
+
+def command_profile(args: argparse.Namespace) -> int:
+    try:
+        payload = profile_midis(args.midi)
+    except (EOFError, OSError, ValueError) as error:
+        _write_json({"profiled": False, "error": str(error)}, args.output)
+        return 2
+    _write_json(
+        payload,
+        args.output,
+        summary_when_written={
+            "profiled": True,
+            "files": payload["aggregate"]["files"],
+            "arrangement_references": payload["aggregate"][
+                "arrangement_references"
+            ],
+            "foreground_references": payload["aggregate"][
+                "foreground_references"
+            ],
+            "output": str(Path(args.output).expanduser().resolve()),
+        }
+        if args.output
+        else None,
+    )
+    return 0
+
+
+def command_benchmark(args: argparse.Namespace) -> int:
+    try:
+        payload = benchmark_midi(
+            args.target,
+            args.references,
+            target_foreground_track=args.foreground_track,
+            target_bass_track=args.bass_track,
+            target_drums_track=args.drums_track,
+        )
+    except (EOFError, OSError, ValueError) as error:
+        _write_json({"benchmarked": False, "error": str(error)}, args.output)
+        return 2
+    _write_json(
+        payload,
+        args.output,
+        summary_when_written={
+            "benchmarked": True,
+            "target": str(Path(args.target).expanduser().resolve()),
+            "references_used": payload["references"]["used"],
+            "target_foreground_usable": payload["target"]["quality_gate"][
+                "foreground_reference_usable"
+            ],
+            "out_of_range": [
+                name
+                for name, comparison in payload["comparisons"].items()
+                if comparison["position"] != "within_reference_range"
+            ],
+            "output": str(Path(args.output).expanduser().resolve()),
+        }
+        if args.output
+        else None,
+    )
+    return 0
+
+
+def command_audition(args: argparse.Namespace) -> int:
+    try:
+        payload = create_audition_pack(
+            args.midi,
+            args.output,
+            foreground_track=args.foreground_track,
+            bass_track=args.bass_track,
+            drums_track=args.drums_track,
+            rhythm_pitch=args.rhythm_pitch,
+        )
+    except (EOFError, OSError, ValueError) as error:
+        _write_json({"created": False, "error": str(error)})
+        return 2
+    _write_json({"created": True, **payload})
     return 0
 
 
@@ -577,6 +657,38 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("midi")
     inspect.add_argument("--output")
     inspect.set_defaults(function=command_inspect)
+
+    profile = subparsers.add_parser(
+        "profile",
+        help="Describe timing, density, breathing, contour, and interaction in MIDI.",
+    )
+    profile.add_argument("midi", nargs="+")
+    profile.add_argument("--output")
+    profile.set_defaults(function=command_profile)
+
+    benchmark = subparsers.add_parser(
+        "benchmark",
+        help="Compare a target MIDI with descriptive reference ranges.",
+    )
+    benchmark.add_argument("target")
+    benchmark.add_argument("references", nargs="+")
+    benchmark.add_argument("--foreground-track", type=int)
+    benchmark.add_argument("--bass-track", type=int)
+    benchmark.add_argument("--drums-track", type=int)
+    benchmark.add_argument("--output")
+    benchmark.set_defaults(function=command_benchmark)
+
+    audition = subparsers.add_parser(
+        "audition",
+        help="Create a MIDI isolation pack for causal listening checks.",
+    )
+    audition.add_argument("midi")
+    audition.add_argument("output")
+    audition.add_argument("--foreground-track", type=int)
+    audition.add_argument("--bass-track", type=int)
+    audition.add_argument("--drums-track", type=int)
+    audition.add_argument("--rhythm-pitch", type=int, default=72)
+    audition.set_defaults(function=command_audition)
 
     self_check = subparsers.add_parser(
         "self-check",

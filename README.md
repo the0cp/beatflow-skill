@@ -31,9 +31,15 @@ the engine.
   realization, voicing, validation, and MIDI serialization.
 - **The representation is editable.** A small Python DSL compiles to strict
   Composition 1.1 JSON and an internal Project before MIDI rendering.
+- **Gestures preserve identity and exact time.** Reusable subdivision cells
+  express attacks, same-pitch repetitions, holds, rests, and selected dyads or
+  triads before deterministic expansion to literal note events.
 - **Diagnostics test intent, not genre conformity.** Phrase, arrival, meter,
   role, silence, repetition, and arrangement checks compare the written plan
   with the realized events.
+- **Reference evidence stays descriptive.** MIDI profiles, local benchmark
+  ranges, and isolation packs help locate timing, phrasing, density, and role
+  problems without turning reference songs into templates or quality scores.
 - **The engine stays style-neutral.** Genre affects the authored harmony,
   rhythm, form, instrumentation, and phrasing rather than selecting an engine
   template.
@@ -47,6 +53,8 @@ musical brief
     -> validation and advisory diagnostics
     -> deterministic pitch, voicing, and arrangement compilation
     -> Standard MIDI + Composition, Project, and report JSON
+    -> optional profile, reference benchmark, and causal audition pack
+    -> listening selection and revision
 ```
 
 Composition 1.1 supports:
@@ -54,6 +62,8 @@ Composition 1.1 supports:
 - exact rational positions and literal durations, including tuplets;
 - meter-aware bar and tactus addressing;
 - functional, relative, or absolute pitch targets;
+- reusable exact-grid foreground gestures with monophonic and selective
+  polyphonic attacks;
 - designed chord top lines and deterministic voice leading;
 - reusable sections with occurrence-level arrangement changes;
 - instrument contracts and general musical roles;
@@ -112,6 +122,33 @@ Project, and diagnostic JSON.
 BeatFlow writes the composition script and generated files in the workspace,
 not in the installed skill directory.
 
+A foreground gesture can mix repeated single notes with chordal punctuation
+without calculating every onset separately:
+
+```python
+from beatflow_core.composer import (
+    beat, chord, chord_hit, gesture, hit, hold, rest, same
+)
+
+hook = gesture(
+    beat(1, 2),
+    [
+        hit(chord(3)),
+        same(),
+        hold(),
+        rest(),
+        chord_hit(notes=2, top_target=chord(5)),
+        rest(),
+    ],
+    motif="hook",
+)
+lead.place(hook, beat(0))
+lead.place(hook, beat(4))
+```
+
+`same()` is a new attack at the preceding pitch; `hold()` extends the active
+sound. `chord_hit()` requires a foreground track that is not monophonic.
+
 To run a trusted composition script directly from the repository checkout:
 
 ```bash
@@ -129,8 +166,17 @@ python skills/beatflow-skill/scripts/run.py schema --output composition.schema.j
 python skills/beatflow-skill/scripts/run.py validate song.composition.json
 python skills/beatflow-skill/scripts/run.py diagnose song.composition.json
 python skills/beatflow-skill/scripts/run.py inspect song.mid
+python skills/beatflow-skill/scripts/run.py profile path/to/reference-midi --output references.profile.json
+python skills/beatflow-skill/scripts/run.py benchmark song.mid path/to/reference-midi --output benchmark.json
+python skills/beatflow-skill/scripts/run.py audition song.mid audition
 python skills/beatflow-skill/scripts/run.py self-check
 ```
+
+Reference files are user-supplied local inputs. BeatFlow does not bundle,
+redistribute, train on, or copy music from a reference collection. Profile and
+benchmark output is descriptive evidence; listening remains the selection
+step. The audition pack isolates foreground, foreground rhythm, accompaniment,
+and rhythm-section behavior without requiring an audio renderer.
 
 ## Upgrade
 
@@ -171,7 +217,8 @@ python skills\beatflow-skill\scripts\run.py self-check
 ```
 
 The tests cover exact timing, models, validation, diagnostics, compilation,
-arrangement occurrences, MIDI rendering, inspection, and controller output.
+arrangement occurrences, MIDI rendering, inspection, reference profiles,
+benchmarks, audition isolation, and controller output.
 
 ## Repository layout
 

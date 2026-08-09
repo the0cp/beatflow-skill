@@ -16,7 +16,8 @@ BeatFlow groups advisory observations into six areas:
 - **roles**: onset overlap, handoff or independence contracts, masking,
   competing foregrounds, and duplicated rhythms;
 - **pitch and harmony**: realized range, directional runs, structural
-  non-chord tones, chord support, designed top lines, and voice-leading
+  non-chord tones, chord support, designed top lines, same-pitch
+  rearticulation, actual pitch-change rate, semitone motion, and voice-leading
   evidence;
 - **repetition and texture**: duration vocabulary, attack density, repeated
   bar shapes, fixed chord blocks, and polyphonic-attack budgets.
@@ -24,6 +25,12 @@ BeatFlow groups advisory observations into six areas:
 The report includes the measurements behind each observation, such as attack
 counts, onset overlap, tactus activity, boundary gaps, sounding-run lengths,
 arrival holds, event-pattern similarity, and pitch-motion ratios.
+
+Do not interpret repeated pitches as zero-information steps. Profiles report
+same-pitch rearticulation separately from moving steps and semitone motion, so
+a stable repeated-note figure cannot hide chromatic wandering or vice versa.
+Low duration vocabulary and a dominant repeated bar remain visible as
+informational listening questions, not warnings that demand variation.
 
 ## Interpret observations in context
 

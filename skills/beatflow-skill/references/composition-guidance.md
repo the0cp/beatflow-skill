@@ -40,7 +40,9 @@ voicing, density, velocity, volume, handoff, or MIDI program.
 2. Mark phrase spans, grouping, attention, and arrival points.
 3. Write pulse, bass, harmony, role entries, and releases.
 4. Render the skeleton and confirm one recoverable clock.
-5. Add foreground rhythm before foreground pitch.
+5. Add foreground rhythm before foreground pitch. Reuse an exact-grid
+   `gesture()` when the identity depends on a stable cell; place it again
+   before changing its contents.
 6. Add passing detail, fills, counterlines, and articulation last.
 
 Every decoration should strengthen identity, direction, tension, release, or

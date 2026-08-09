@@ -8,7 +8,20 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from beatflow_core.composer import SongBuilder, beat, chord, midi, next_chord, scale
+from beatflow_core.composer import (
+    SongBuilder,
+    beat,
+    chord,
+    chord_hit,
+    gesture,
+    hit,
+    hold,
+    midi,
+    next_chord,
+    rest,
+    same,
+    scale,
+)
 from beatflow_core.composition_compiler import compile_composition
 from beatflow_core.composition_diagnostics import (
     compare_compositions,
@@ -650,6 +663,87 @@ def unresolved_structural_tones_composition() -> Composition:
 
 
 class BeatFlowCompositionTests(unittest.TestCase):
+    def test_gesture_expands_exact_timing_repeated_pitch_and_chordal_hits(
+        self,
+    ) -> None:
+        song = SongBuilder(
+            "Gesture Cell",
+            intent="Exercise deterministic foreground gesture expansion.",
+            bpm=96,
+            tonic="C",
+            mode="major",
+            meter=(4, 4),
+        )
+        song.track(
+            "trk_foreground",
+            "Foreground",
+            program=4,
+            low=55,
+            center=67,
+            high=81,
+        )
+        section = song.section("sec_cell", "Cell", bars=1, energy=0.5)
+        section.chord_bar(1, "CM7")
+        foreground = section.segment(
+            "seg_cell",
+            "Mixed foreground texture",
+            track="trk_foreground",
+            functions=["foreground"],
+            start=beat(0),
+            duration=beat(4),
+        )
+        cell = gesture(
+            beat(1, 2),
+            [
+                hit(chord(3), accent=0.8),
+                same(),
+                hold(),
+                rest(),
+                chord_hit(notes=2, top_target=chord(5), accent=0.7),
+                rest(),
+                chord_hit(units=2, notes=3, omit_root=False, accent=0.78),
+            ],
+            motif="hook",
+        )
+        foreground.place(cell, beat(0)).end()
+        section.end()
+        song.play("occ_cell", "sec_cell")
+
+        composition = song.build()
+        events = composition.sections[0].segments[0].events
+        self.assertEqual(
+            [event.type for event in events],
+            ["pitched", "pitched", "chord", "chord"],
+        )
+        self.assertEqual(
+            [event.onset.fraction for event in events],
+            [Fraction(0), Fraction(1, 2), Fraction(2), Fraction(3)],
+        )
+        self.assertEqual(
+            [event.duration.fraction for event in events],
+            [Fraction(1, 2), Fraction(1), Fraction(1, 2), Fraction(1)],
+        )
+        self.assertEqual(events[0].motif, "hook")
+        self.assertEqual(events[1].target.basis, "relative")
+        self.assertEqual(events[1].target.semitones, 0)
+
+        project = compile_composition(composition)
+        clip = next(item for item in project.clips if item.id.endswith("seg_cell"))
+        by_onset: dict[float, list[int]] = {}
+        for note in clip.notes:
+            by_onset.setdefault(note.start, []).append(note.pitch)
+        self.assertEqual(by_onset[0.0], by_onset[0.5])
+        self.assertEqual(len(by_onset[2.0]), 2)
+        self.assertEqual(len(by_onset[3.0]), 3)
+
+    def test_gesture_rejects_contextless_same_and_hold(self) -> None:
+        with self.assertRaisesRegex(ValueError, "preceding single-note"):
+            gesture(beat(1, 2), [same()])
+        with self.assertRaisesRegex(ValueError, "immediately extend"):
+            gesture(beat(1, 2), [rest(), hold()])
+        with self.assertRaisesRegex(ValueError, "preceding single-note"):
+            gesture(beat(1, 2), [chord_hit(notes=2), same()])
+
     def test_compound_meter_at_uses_the_dotted_quarter_tactus(self) -> None:
         song = SongBuilder(
             "Compound Meter",

@@ -1,6 +1,6 @@
 ---
 name: beatflow-skill
-description: Compose, arrange, revise, validate, compare, inspect, and export original multi-track music as Standard MIDI with Codex and BeatFlow's style-neutral Python DSL. Use for translating a musical brief into coordinated instrumental roles, writing complete songs in any genre, diagnosing rhythm or phrasing problems, or working with BeatFlow Composition 1.1 and MIDI files.
+description: Compose, arrange, revise, validate, compare, inspect, profile, and export original multi-track music as Standard MIDI with Codex and BeatFlow's style-neutral Python DSL. Use for translating a musical brief into coordinated instrumental roles, writing complete songs in any genre, diagnosing rhythm or phrasing problems, comparing generated MIDI with local references, creating causal audition packs, or working with BeatFlow Composition 1.1 and MIDI files.
 license: GPL-3.0-only
 ---
 
@@ -36,7 +36,9 @@ artifacts in the user's workspace, never in `<skill-root>`.
    for prominent melody, thematic development, complex meter, or timing
    repair. Read [long-form.md](references/long-form.md) for work longer than
    90 seconds. Read [diagnostics.md](references/diagnostics.md) when revising
-   or comparing candidates. Load
+   or comparing candidates. Read
+   [reference-evaluation.md](references/reference-evaluation.md) before using
+   external MIDI references or building a listening comparison. Load
    [research-foundations.md](references/research-foundations.md) only when
    methodological evidence is useful.
 4. Plan before writing events:
@@ -54,14 +56,21 @@ artifacts in the user's workspace, never in `<skill-root>`.
    line, or rhythmic texture may already lead attention.
 6. Author a trusted Python file whose `build()` function returns
    `Composition`. Use `SongBuilder`; let style affect the authored music, not
-   the schema or compiler.
+   the schema or compiler. For identity-bearing foreground, prefer reusable
+   `gesture()` cells over repeated low-level onset arithmetic. Use `hit()` for
+   a single-note attack, `same()` for same-pitch rearticulation, `hold()` for
+   continuation, `rest()` for silence, and selective `chord_hit()` events for
+   dyads, triads, or chordal punctuation.
 7. For a complete song, separate reusable section material from timeline
    occurrences. Use occurrence development and `arrange()` treatments to
    create formal change without copying whole sections.
 8. For quality-sensitive melody or thematic work, audition short,
    structurally different candidates before expanding the form. Compare
    rhythm and duration without pitch decoration, preserve an early
-   recognizable statement, and select by listening.
+   recognizable statement, and select by listening. Use `profile` and
+   `benchmark` for descriptive reference-relative evidence; use `audition` to
+   isolate foreground rhythm, foreground writing, accompaniment, and rhythm
+   section behavior.
 9. Render the selected candidate:
 
 ```text
@@ -93,8 +102,12 @@ python "<skill-root>/scripts/run.py" compose "<output>/<name>.py" "<output>/<nam
   handoff is central to the brief.
 - Use `top_target` when the highest note of a chord voicing carries the line.
   Add a separate lead only when it has a clear complementary role.
-- Keep every onset and duration explicit. Never infer note length from the
-  next attack.
+- Allow a polyphony-capable foreground to mix single-note gestures with
+  selected dyads, triads, or voiced arrivals. Do not assume that foreground
+  means monophonic, and do not harmonize every attack by default.
+- Keep every realized onset and duration explicit. Gesture cells may advance
+  an exact cursor, but their expansion must produce literal event durations;
+  never infer note length from the next attack.
 
 ## Revision
 
@@ -123,6 +136,11 @@ a shortcut.
 - `validate COMPOSITION`: run hard structural and semantic checks
 - `diagnose COMPOSITION`: report advisory musical observations
 - `compare COMPOSITION...`: compare candidate fingerprints
+- `profile MIDI...`: describe timing, density, breathing, contour, and
+  interaction without assigning a quality score
+- `benchmark TARGET REFERENCE...`: compare a target with descriptive local
+  reference ranges
+- `audition MIDI OUTPUT`: create a MIDI isolation pack and listening sheet
 - `compile COMPOSITION PROJECT`: compile to internal Project JSON
 - `render COMPOSITION MIDI`: validate, diagnose, compile, render, and inspect
 - `compose SCRIPT MIDI`: execute trusted `build()` and run the full pipeline
