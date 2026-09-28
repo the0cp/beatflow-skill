@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""BeatFlow Composition 1.1: explicit, style-neutral musical plans."""
+"""BeatFlow Composition 1.2: explicit, style-neutral musical plans."""
 
 from __future__ import annotations
 
@@ -51,6 +51,19 @@ PhraseStageMetricRole = Literal[
     "pickup",
     "extension",
     "elision",
+]
+VoicePart = Literal["soprano", "alto", "tenor", "bass", "free"]
+CounterpointProfile = Literal["common_practice_satb_v1"]
+ThematicRelationKind = Literal[
+    "statement",
+    "exact",
+    "transposed",
+    "inverted",
+    "augmented",
+    "diminished",
+    "fragmented",
+    "varied",
+    "contrast",
 ]
 
 
@@ -108,6 +121,26 @@ class TrackPlan(StrictModel):
             )
         if self.percussion and self.channel not in {None, 9}:
             raise ValueError("percussion tracks must use channel 9 or automatic assignment")
+        return self
+
+
+class VoicePlan(StrictModel):
+    """A stable authored voice independent of its playback track."""
+
+    id: Identifier
+    name: str = Field(min_length=1, max_length=80)
+    part: VoicePart = "free"
+    register_low: int = Field(default=48, ge=0, le=127)
+    register_high: int = Field(default=84, ge=0, le=127)
+    center_pitch: int = Field(default=66, ge=0, le=127)
+    max_leap_semitones: int = Field(default=12, ge=1, le=36)
+
+    @model_validator(mode="after")
+    def register_is_ordered(self) -> VoicePlan:
+        if not self.register_low <= self.center_pitch <= self.register_high:
+            raise ValueError(
+                "register_low <= center_pitch <= register_high is required"
+            )
         return self
 
 
@@ -216,6 +249,7 @@ class SegmentPlan(StrictModel):
     id: Identifier
     name: str = Field(min_length=1, max_length=100)
     track_id: Identifier
+    voice_id: Identifier | None = None
     functions: list[MusicalFunction] = Field(min_length=1)
     start: BeatTime
     duration: BeatTime
@@ -514,8 +548,60 @@ class InteractionIntent(StrictModel):
         return self
 
 
+class CounterpointIntent(StrictModel):
+    """An opt-in analytical contract over ordered, explicit voices."""
+
+    id: Identifier
+    section_id: Identifier
+    voice_ids: list[Identifier] = Field(min_length=2, max_length=8)
+    profile: CounterpointProfile = "common_practice_satb_v1"
+    description: str = Field(default="", max_length=300)
+
+    @field_validator("voice_ids")
+    @classmethod
+    def voices_are_unique(cls, value: list[Identifier]) -> list[Identifier]:
+        if len(value) != len(set(value)):
+            raise ValueError("counterpoint voices cannot contain duplicates")
+        return value
+
+
+class MaterialSpan(StrictModel):
+    """A section-relative span of authored segment material."""
+
+    section_id: Identifier
+    segment_id: Identifier
+    occurrence_id: Identifier | None = None
+    onset: BeatTime
+    duration: BeatTime
+
+    @model_validator(mode="after")
+    def duration_is_positive(self) -> MaterialSpan:
+        if self.duration.numerator == 0:
+            raise ValueError("material span duration must be positive")
+        return self
+
+
+class ThemePlan(StrictModel):
+    """A named thematic source that points to literal authored events."""
+
+    id: Identifier
+    name: str = Field(min_length=1, max_length=100)
+    source: MaterialSpan
+    description: str = Field(default="", max_length=300)
+
+
+class ThematicRelationIntent(StrictModel):
+    """A claim about how one literal span relates to a named theme."""
+
+    id: Identifier
+    theme_id: Identifier
+    target: MaterialSpan
+    relation: ThematicRelationKind = "varied"
+    description: str = Field(default="", max_length=300)
+
+
 class Composition(StrictModel):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     title: str = Field(min_length=1, max_length=120)
     intent: str = Field(default="", max_length=1_200)
     priorities: list[str] = Field(default_factory=list)
@@ -527,9 +613,15 @@ class Composition(StrictModel):
     key: KeySignature = Field(default_factory=KeySignature)
     ppq: int = Field(default=960, ge=96, le=9_600)
     tracks: list[TrackPlan] = Field(min_length=1)
+    voices: list[VoicePlan] = Field(default_factory=list)
     sections: list[SectionPlan] = Field(min_length=1)
     timeline: list[PlaySection] = Field(min_length=1)
     interactions: list[InteractionIntent] = Field(default_factory=list)
+    counterpoint: list[CounterpointIntent] = Field(default_factory=list)
+    themes: list[ThemePlan] = Field(default_factory=list)
+    thematic_relations: list[ThematicRelationIntent] = Field(
+        default_factory=list
+    )
 
     @property
     def beats_per_bar_fraction(self) -> Fraction:

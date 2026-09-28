@@ -1,29 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""BeatFlow's relational composition and MIDI rendering core."""
+"""BeatFlow's compact composition and MIDI core."""
 
-from .audition import create_audition_pack
-from .composition_compiler import compile_composition
-from .composition_diagnostics import diagnose_composition
+from .composition_compiler import realize_composition
+from .composition_diagnostics import compare_compositions, compare_revisions, diagnose_composition
 from .composition_models import Composition
 from .composition_validation import validate_composition
-from .midi_profile import benchmark_midi, profile_midi, profile_midis
-from .models import Project
-from .renderer import render_project
-from .validation import ValidationReport, validate_project
+from .counterpoint_diagnostics import analyze_counterpoint
+from .renderer import render_composition
+from .thematic_diagnostics import analyze_thematic_relations
+from .validation import ValidationReport
 
 __all__ = [
     "Composition",
-    "Project",
     "ValidationReport",
     "__version__",
-    "benchmark_midi",
-    "compile_composition",
-    "create_audition_pack",
+    "analyze_counterpoint",
+    "analyze_thematic_relations",
+    "compare_compositions",
+    "compare_revisions",
     "diagnose_composition",
-    "profile_midi",
-    "profile_midis",
-    "render_project",
+    "realize_composition",
+    "render_composition",
     "validate_composition",
-    "validate_project",
 ]
-__version__ = "2.0"
+
+__version__ = "3.0"

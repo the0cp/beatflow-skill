@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Small Python authoring DSL for style-neutral Composition 1.1 plans."""
+"""Small Python authoring DSL for style-neutral Composition 1.2 plans."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from .composition_models import (
     BeatTime,
     ChordEvent,
     Composition,
+    CounterpointIntent,
     DrumEvent,
     HarmonySpan,
     InteractionIntent,
+    MaterialSpan,
     PhraseIntent,
     PhraseStageIntent,
     PitchedEvent,
@@ -25,7 +27,10 @@ from .composition_models import (
     SegmentTreatment,
     SilenceIntent,
     TensionContour,
+    ThematicRelationIntent,
+    ThemePlan,
     TrackPlan,
+    VoicePlan,
 )
 from .meter import meter_profile
 from .models import KeySignature, Mode, TimeSignature
@@ -43,6 +48,14 @@ DRUM_PITCH = {
     "high_tom": 50,
     "ride": 51,
     "crash": 49,
+}
+
+VOICE_DEFAULTS = {
+    "soprano": (60, 69, 81, 12),
+    "alto": (55, 64, 74, 12),
+    "tenor": (48, 57, 67, 12),
+    "bass": (40, 50, 60, 16),
+    "free": (48, 66, 84, 12),
 }
 
 
@@ -295,6 +308,7 @@ class SegmentBuilder:
     id: str
     name: str
     track_id: str
+    voice_id: str | None
     functions: list[str]
     start: BeatTime
     duration: BeatTime
@@ -495,6 +509,7 @@ class SegmentBuilder:
                 id=self.id,
                 name=self.name,
                 track_id=self.track_id,
+                voice_id=self.voice_id,
                 functions=self.functions,
                 start=self.start,
                 duration=self.duration,
@@ -732,6 +747,7 @@ class SectionBuilder:
         name: str,
         *,
         track: str,
+        voice: str | None = None,
         functions: list[str],
         start: TimeLike,
         duration: TimeLike,
@@ -743,6 +759,7 @@ class SectionBuilder:
             id=id,
             name=name,
             track_id=track,
+            voice_id=voice,
             functions=functions,
             start=self.owner.time(start),
             duration=self.owner.time(duration),
@@ -817,9 +834,13 @@ class SongBuilder:
         )
         self.ppq = ppq
         self._tracks: list[TrackPlan] = []
+        self._voices: list[VoicePlan] = []
         self._sections: list[SectionPlan] = []
         self._timeline: list[PlaySection] = []
         self._interactions: list[InteractionIntent] = []
+        self._counterpoint: list[CounterpointIntent] = []
+        self._themes: list[ThemePlan] = []
+        self._thematic_relations: list[ThematicRelationIntent] = []
 
     @property
     def beats_per_bar(self) -> Fraction:
@@ -906,6 +927,39 @@ class SongBuilder:
                 register_low=low,
                 center_pitch=center,
                 register_high=high,
+            )
+        )
+        return self
+
+    def voice(
+        self,
+        id: str,
+        name: str,
+        *,
+        part: str = "free",
+        low: int | None = None,
+        center: int | None = None,
+        high: int | None = None,
+        max_leap: int | None = None,
+    ) -> SongBuilder:
+        """Declare an authored voice independently of playback routing."""
+
+        if part not in VOICE_DEFAULTS:
+            raise ValueError(f"unknown voice part '{part}'")
+        default_low, default_center, default_high, default_leap = (
+            VOICE_DEFAULTS[part]
+        )
+        self._voices.append(
+            VoicePlan(
+                id=id,
+                name=name,
+                part=part,
+                register_low=default_low if low is None else low,
+                center_pitch=default_center if center is None else center,
+                register_high=default_high if high is None else high,
+                max_leap_semitones=(
+                    default_leap if max_leap is None else max_leap
+                ),
             )
         )
         return self
@@ -1007,6 +1061,90 @@ class SongBuilder:
         )
         return self
 
+    def counterpoint(
+        self,
+        id: str,
+        section: str,
+        *,
+        voices: list[str],
+        profile: str = "common_practice_satb_v1",
+        description: str = "",
+    ) -> SongBuilder:
+        """Opt a section into analysis over ordered, explicit voices."""
+
+        self._counterpoint.append(
+            CounterpointIntent(
+                id=id,
+                section_id=section,
+                voice_ids=voices,
+                profile=profile,
+                description=description,
+            )
+        )
+        return self
+
+    def theme(
+        self,
+        id: str,
+        name: str,
+        *,
+        section: str,
+        segment: str,
+        occurrence: str | None = None,
+        onset: TimeLike,
+        duration: TimeLike,
+        description: str = "",
+    ) -> SongBuilder:
+        """Name one literal authored span as thematic source material."""
+
+        self._themes.append(
+            ThemePlan(
+                id=id,
+                name=name,
+                source=MaterialSpan(
+                    section_id=section,
+                    segment_id=segment,
+                    occurrence_id=occurrence,
+                    onset=self.time(onset),
+                    duration=self.time(duration),
+                ),
+                description=description,
+            )
+        )
+        return self
+
+    def theme_use(
+        self,
+        id: str,
+        theme: str,
+        *,
+        section: str,
+        segment: str,
+        occurrence: str | None = None,
+        onset: TimeLike,
+        duration: TimeLike,
+        relation: str = "varied",
+        description: str = "",
+    ) -> SongBuilder:
+        """Declare an intended relation between literal material spans."""
+
+        self._thematic_relations.append(
+            ThematicRelationIntent(
+                id=id,
+                theme_id=theme,
+                target=MaterialSpan(
+                    section_id=section,
+                    segment_id=segment,
+                    occurrence_id=occurrence,
+                    onset=self.time(onset),
+                    duration=self.time(duration),
+                ),
+                relation=relation,
+                description=description,
+            )
+        )
+        return self
+
     def build(self) -> Composition:
         return Composition(
             title=self.title,
@@ -1020,7 +1158,11 @@ class SongBuilder:
             key=self.key,
             ppq=self.ppq,
             tracks=self._tracks,
+            voices=self._voices,
             sections=self._sections,
             timeline=self._timeline,
             interactions=self._interactions,
+            counterpoint=self._counterpoint,
+            themes=self._themes,
+            thematic_relations=self._thematic_relations,
         )

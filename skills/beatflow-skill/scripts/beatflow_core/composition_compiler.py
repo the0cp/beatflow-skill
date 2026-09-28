@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compile Composition 1.1 functional events into deterministic MIDI notes."""
+"""Realize Composition events into deterministic notes."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import combinations, product
 
@@ -15,19 +16,15 @@ from .composition_models import (
     SegmentPlan,
     SegmentTreatment,
     TrackPlan,
+    VoicePlan,
 )
 from .composition_validation import validate_composition
 from .harmony_utils import parse_chord_symbol
-from .models import (
-    Clip,
-    ClipKind,
-    CompositionLink,
-    Note,
-    Project,
-    Section,
-    SectionOccurrence,
-    Track,
-    TrackRole,
+from .realized_score import (
+    RealizedNote,
+    RealizedScore,
+    RealizedSegment,
+    SourceRef,
 )
 from .validation import ValidationReport
 
@@ -59,13 +56,22 @@ TONIC_TO_PC = {
     "Bb": 10,
     "B": 11,
 }
-STEP_INDEX = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
-
-
 class CompositionCompileError(ValueError):
     def __init__(self, message: str, report: ValidationReport | None = None):
         super().__init__(message)
         self.report = report
+
+
+@dataclass(frozen=True)
+class _SegmentNote:
+    pitch: int
+    onset: Fraction
+    duration: Fraction
+    velocity: int
+    event_index: int
+    note_index: int
+    event_type: str
+    motif: str | None = None
 
 
 def beat_value(value) -> Fraction:
@@ -93,17 +99,7 @@ def _next_harmony(section: SectionPlan, onset: Fraction):
 
 def _root_and_intervals(symbol: str) -> tuple[int, list[int], dict[int, int]]:
     chord = parse_chord_symbol(symbol)
-    root = chord.root()
-    if root is None:
-        raise CompositionCompileError(f"Chord '{symbol}' has no root.")
-    root_pc = root.pitchClass
-    root_step = STEP_INDEX[root.step]
-    intervals = sorted({(pitch.pitchClass - root_pc) % 12 for pitch in chord.pitches})
-    degrees: dict[int, int] = {}
-    for pitch in chord.pitches:
-        degree = ((STEP_INDEX[pitch.step] - root_step) % 7) + 1
-        degrees[degree] = (pitch.pitchClass - root_pc) % 12
-    return root_pc, intervals, degrees
+    return chord.root_pc, list(chord.intervals), dict(chord.degrees)
 
 
 def _target_pitch_class(
@@ -160,8 +156,16 @@ def _candidate_pitches(pc: int, low: int, high: int) -> list[int]:
     return [pitch for pitch in range(low, high + 1) if pitch % 12 == pc]
 
 
-def _local_cost(event: PitchedEvent, pitch: int, track: TrackPlan) -> float:
-    center = event.register_hint if event.register_hint is not None else track.center_pitch
+def _local_cost(
+    event: PitchedEvent,
+    pitch: int,
+    register: TrackPlan | VoicePlan,
+) -> float:
+    center = (
+        event.register_hint
+        if event.register_hint is not None
+        else register.center_pitch
+    )
     weight = 0.12 + (0.24 * event.importance)
     return abs(pitch - center) * weight
 
@@ -194,22 +198,28 @@ def _fixed_candidates(
     composition: Composition,
     section: SectionPlan,
     event: PitchedEvent,
-    track: TrackPlan,
+    register: TrackPlan | VoicePlan,
 ) -> list[int]:
     if event.target.basis == "absolute":
         pitch = int(event.target.midi)
-        return [pitch] if track.register_low <= pitch <= track.register_high else []
+        if isinstance(register, VoicePlan):
+            return [pitch]
+        return (
+            [pitch]
+            if register.register_low <= pitch <= register.register_high
+            else []
+        )
     if event.target.basis == "relative":
         raise CompositionCompileError("Relative targets require a previous pitch.")
     pc = _pitch_class(composition, section, event)
-    return _candidate_pitches(pc, track.register_low, track.register_high)
+    return _candidate_pitches(pc, register.register_low, register.register_high)
 
 
 def _realize_pitched_events(
     composition: Composition,
     section: SectionPlan,
     segment: SegmentPlan,
-    track: TrackPlan,
+    register: TrackPlan | VoicePlan,
     events: list[PitchedEvent],
 ) -> list[int]:
     if not events:
@@ -219,14 +229,16 @@ def _realize_pitched_events(
             f"Segment '{segment.id}' begins with a relative pitch target."
         )
 
-    first_candidates = _fixed_candidates(composition, section, events[0], track)
+    first_candidates = _fixed_candidates(
+        composition, section, events[0], register
+    )
     if not first_candidates:
         raise CompositionCompileError(
             f"No pitch candidate for segment '{segment.id}' event 0."
         )
     costs: list[dict[int, tuple[float, int | None]]] = [
         {
-            pitch: (_local_cost(events[0], pitch, track), None)
+            pitch: (_local_cost(events[0], pitch, register), None)
             for pitch in first_candidates
         }
     ]
@@ -239,12 +251,14 @@ def _realize_pitched_events(
             pairs = [
                 (previous_pitch, previous_pitch + semitones)
                 for previous_pitch in costs[index - 1]
-                if track.register_low
+                if register.register_low
                 <= previous_pitch + semitones
-                <= track.register_high
+                <= register.register_high
             ]
         else:
-            candidates = _fixed_candidates(composition, section, event, track)
+            candidates = _fixed_candidates(
+                composition, section, event, register
+            )
             pairs = [
                 (previous_pitch, pitch)
                 for previous_pitch in costs[index - 1]
@@ -254,7 +268,7 @@ def _realize_pitched_events(
             previous_cost = costs[index - 1][previous_pitch][0]
             candidate = (
                 previous_cost
-                + _local_cost(event, pitch, track)
+                + _local_cost(event, pitch, register)
                 + _transition_cost(
                     events[index - 1],
                     event,
@@ -292,12 +306,15 @@ def _voice_chord(
     top_pc: int | None = None,
     top_pitch: int | None = None,
 ) -> list[int]:
-    root_pc, intervals, _ = _root_and_intervals(symbol)
+    chord = parse_chord_symbol(symbol)
+    root_pc, intervals = chord.root_pc, list(chord.intervals)
     pcs = [(root_pc + interval) % 12 for interval in intervals]
     if omit_root and len(pcs) > 1:
         pcs = [pc for pc in pcs if pc != root_pc]
     if top_pc is not None and top_pc not in pcs:
         pcs.append(top_pc)
+    if chord.bass_pc is not None and chord.bass_pc not in pcs:
+        pcs.append(chord.bass_pc)
     count = min(count, len(pcs))
     if count <= 0:
         raise CompositionCompileError(f"Chord '{symbol}' has no usable pitches.")
@@ -314,6 +331,8 @@ def _voice_chord(
             if len(set(pitches)) != len(pitches):
                 continue
             if top_pc is not None and pitches[-1] % 12 != top_pc:
+                continue
+            if chord.bass_pc is not None and pitches[0] % 12 != chord.bass_pc:
                 continue
             if top_pitch is not None and pitches[-1] != top_pitch:
                 continue
@@ -351,7 +370,8 @@ def _compile_segment(
     section: SectionPlan,
     segment: SegmentPlan,
     track: TrackPlan,
-) -> list[Note]:
+    register: TrackPlan | VoicePlan,
+) -> list[_SegmentNote]:
     pitched_events = [
         event for event in segment.events if isinstance(event, PitchedEvent)
     ]
@@ -359,40 +379,47 @@ def _compile_segment(
         composition,
         section,
         segment,
-        track,
+        register,
         pitched_events,
     )
     pitch_cursor = 0
     previous_voicing: list[int] | None = None
-    notes: list[Note] = []
+    notes: list[_SegmentNote] = []
 
-    for event in segment.events:
-        start = float(event.onset.fraction)
-        duration = float(event.duration.fraction)
+    for event_index, event in enumerate(segment.events):
+        start = event.onset.fraction
+        duration = event.duration.fraction
         if isinstance(event, DrumEvent):
             notes.append(
-                Note(
+                _SegmentNote(
                     pitch=event.pitch,
-                    start=start,
+                    onset=start,
                     duration=duration,
                     velocity=event.velocity,
+                    event_index=event_index,
+                    note_index=0,
+                    event_type=event.type,
                 )
             )
         elif isinstance(event, PitchedEvent):
             pitch = pitched_pitches[pitch_cursor]
             pitch_cursor += 1
             notes.append(
-                Note(
+                _SegmentNote(
                     pitch=pitch,
-                    start=start,
+                    onset=start,
                     duration=duration,
                     velocity=max(1, min(127, round(62 + 38 * event.accent))),
+                    event_index=event_index,
+                    note_index=0,
+                    event_type=event.type,
+                    motif=event.motif,
                 )
             )
         elif isinstance(event, ChordEvent):
             harmony = _active_harmony(section, event.onset.fraction)
-            low = event.low if event.low is not None else track.register_low
-            high = event.high if event.high is not None else track.register_high
+            low = event.low if event.low is not None else register.register_low
+            high = event.high if event.high is not None else register.register_high
             top_pc = (
                 _target_pitch_class(
                     composition,
@@ -420,44 +447,30 @@ def _compile_segment(
                 top_pitch=top_pitch,
             )
             previous_voicing = pitches
-            for pitch in pitches:
+            for note_index, pitch in enumerate(pitches):
                 notes.append(
-                    Note(
+                    _SegmentNote(
                         pitch=pitch,
-                        start=start,
+                        onset=start,
                         duration=duration,
                         velocity=max(1, min(127, round(54 + 38 * event.accent))),
+                        event_index=event_index,
+                        note_index=note_index,
+                        event_type=event.type,
                     )
                 )
     return notes
 
 
-def _project_role(
-    track: TrackPlan,
-    functions: set[str],
-) -> TrackRole:
-    if track.percussion or "pulse" in functions:
-        return TrackRole.DRUMS if track.percussion else TrackRole.ARP
-    if "low" in functions:
-        return TrackRole.BASS
-    if "harmony" in functions:
-        return TrackRole.CHORDS
-    if "foreground" in functions or "counterline" in functions:
-        return TrackRole.MELODY
-    if "texture" in functions:
-        return TrackRole.PAD
-    return TrackRole.OTHER
-
-
 def _apply_treatment(
-    notes: list[Note],
+    notes: list[_SegmentNote],
     track: TrackPlan,
     treatment: SegmentTreatment | None,
-) -> list[Note]:
+) -> list[_SegmentNote]:
     if treatment is None:
         return notes
     pitch_shift = treatment.transpose_semitones + (12 * treatment.octave_shift)
-    transformed: list[Note] = []
+    transformed: list[_SegmentNote] = []
     for note in notes:
         pitch = note.pitch if track.percussion else note.pitch + pitch_shift
         if not 0 <= pitch <= 127:
@@ -466,88 +479,57 @@ def _apply_treatment(
                 f"{note.pitch} outside MIDI range."
             )
         transformed.append(
-            Note(
+            _SegmentNote(
                 pitch=pitch,
-                start=note.start,
-                duration=note.duration * treatment.gate_scale,
+                onset=note.onset,
+                duration=(
+                    note.duration * Fraction(str(treatment.gate_scale))
+                ),
                 velocity=max(
                     1,
                     min(127, round(note.velocity * treatment.velocity_scale)),
                 ),
+                event_index=note.event_index,
+                note_index=note.note_index,
+                event_type=note.event_type,
+                motif=note.motif,
             )
         )
     return transformed
 
 
-def compile_composition(composition: Composition) -> Project:
-    report = validate_composition(composition)
-    if not report.valid:
-        raise CompositionCompileError("Composition has validation errors.", report)
+def realize_composition(
+    composition: Composition,
+    *,
+    _validated: bool = False,
+) -> RealizedScore:
+    """Realize pitches and treatments while preserving authored identities."""
 
-    source_tracks = {item.id: item for item in composition.tracks}
-    source_sections = {item.id: item for item in composition.sections}
-    functions_by_track: dict[str, set[str]] = {
-        track.id: set() for track in composition.tracks
+    if not _validated:
+        report = validate_composition(composition)
+        if not report.valid:
+            raise CompositionCompileError(
+                "Composition has validation errors.", report
+            )
+
+    tracks = {item.id: item for item in composition.tracks}
+    voices = {item.id: item for item in composition.voices}
+    sections = {item.id: item for item in composition.sections}
+    section_indexes = {
+        section.id: index for index, section in enumerate(composition.sections)
     }
-    for section in composition.sections:
-        for segment in section.segments:
-            functions_by_track[segment.track_id].update(segment.functions)
-
-    project_tracks = [
-        Track(
-            id=track.id,
-            name=track.name,
-            role=_project_role(track, functions_by_track[track.id]),
-            program=track.program,
-            channel=9 if track.percussion else track.channel,
-            percussion=track.percussion,
-            volume=track.volume,
-            performance=track.performance,
-        )
-        for track in composition.tracks
-    ]
-
-    project_sections: list[Section] = []
-    timeline: list[SectionOccurrence] = []
-    clips: list[Clip] = []
-    links: list[CompositionLink] = []
+    realized_segments: list[RealizedSegment] = []
+    absolute_offset = Fraction(0)
 
     for occurrence_index, occurrence in enumerate(composition.timeline):
-        source_section = source_sections[occurrence.section_id]
+        section = sections[occurrence.section_id]
         treatments = {
             item.segment_id: item for item in occurrence.treatments
         }
-        section_id = f"c1s_{occurrence.id}"
-        occurrence_energy = (
-            occurrence.energy
-            if occurrence.energy is not None
-            else source_section.energy
-        )
-        project_sections.append(
-            Section(
-                id=section_id,
-                name=occurrence.label or source_section.name,
-                length_bars=source_section.length_bars,
-                energy=occurrence_energy,
-                tags=[
-                    "composition-4",
-                    source_section.id,
-                    occurrence.development,
-                ],
-            )
-        )
-        timeline.append(
-            SectionOccurrence(
-                id=f"c1o_{occurrence_index}",
-                section_id=section_id,
-                label=occurrence.label or source_section.name,
-                energy_override=occurrence_energy,
-                variation_intent=(
-                    f"{occurrence.development}: {occurrence.intent}".rstrip(": ")
-                ),
-            )
-        )
-        for segment in source_section.segments:
+        segment_indexes = {
+            segment.id: index for index, segment in enumerate(section.segments)
+        }
+        for segment in section.segments:
             treatment = treatments.get(segment.id)
             enabled = (
                 treatment.enabled
@@ -556,58 +538,64 @@ def compile_composition(composition: Composition) -> Project:
             )
             if not enabled:
                 continue
-            track = source_tracks[segment.track_id]
-            notes = _apply_treatment(
+            track = tracks[segment.track_id]
+            register = (
+                voices[segment.voice_id]
+                if segment.voice_id is not None
+                else track
+            )
+            local_notes = _apply_treatment(
                 _compile_segment(
                     composition,
-                    source_section,
+                    section,
                     segment,
                     track,
+                    register,
                 ),
                 track,
                 treatment,
             )
-            if not notes:
-                continue
-            clip_id = f"c1c_{occurrence.id}_{segment.id}"
-            link_id = f"c1l_{occurrence.id}_{segment.id}"
-            clips.append(
-                Clip(
-                    id=clip_id,
-                    name=segment.name,
-                    kind=ClipKind.DRUMS if track.percussion else ClipKind.PITCHED,
-                    length_bars=source_section.length_bars,
-                    notes=notes,
-                    tags=[
-                        "composition-4",
-                        occurrence.development,
-                        *segment.functions,
-                    ],
+            notes = tuple(
+                RealizedNote(
+                    source=SourceRef(
+                        occurrence_id=occurrence.id,
+                        section_id=section.id,
+                        segment_id=segment.id,
+                        track_id=track.id,
+                        voice_id=segment.voice_id,
+                        event_index=note.event_index,
+                        note_index=note.note_index,
+                        path=(
+                            f"sections[{section_indexes[section.id]}].segments"
+                            f"[{segment_indexes[segment.id]}].events"
+                            f"[{note.event_index}]"
+                        ),
+                    ),
+                    pitch=note.pitch,
+                    local_onset=note.onset,
+                    absolute_onset=absolute_offset + note.onset,
+                    duration=note.duration,
+                    velocity=note.velocity,
+                    event_type=note.event_type,
+                    functions=tuple(segment.functions),
+                    motif=note.motif,
                 )
+                for note in local_notes
             )
-            links.append(
-                CompositionLink(
-                    id=link_id,
-                    section_id=section_id,
+            realized_segments.append(
+                RealizedSegment(
+                    occurrence_id=occurrence.id,
+                    occurrence_index=occurrence_index,
+                    section_id=section.id,
+                    segment_id=segment.id,
                     track_id=track.id,
-                    clip_id=clip_id,
-                    repeat=False,
+                    voice_id=segment.voice_id,
+                    functions=tuple(segment.functions),
+                    notes=notes,
                 )
             )
+        absolute_offset += (
+            composition.beats_per_bar_fraction * section.length_bars
+        )
 
-    return Project(
-        title=composition.title,
-        intent=composition.intent,
-        genre_tags=composition.style_tags,
-        bpm=composition.bpm,
-        time_signature=composition.time_signature,
-        key=composition.key,
-        ppq=composition.ppq,
-        seed=0,
-        tracks=project_tracks,
-        sections=project_sections,
-        timeline=timeline,
-        clips=clips,
-        transformations=[],
-        links=links,
-    )
+    return RealizedScore(segments=tuple(realized_segments))

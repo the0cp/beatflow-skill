@@ -12,3 +12,4 @@ build/
 *.midi
 !examples/*.mid
 !examples/*.midi
+/outputs

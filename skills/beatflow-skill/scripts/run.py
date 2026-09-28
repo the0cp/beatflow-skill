@@ -47,8 +47,8 @@ def _ensure_runtime(skill_root: Path, cache_root: Path | None = None) -> Path:
         return runtime_python
 
     runtime.parent.mkdir(parents=True, exist_ok=True)
-    if not runtime_python.exists():
-        venv.EnvBuilder(with_pip=True, clear=False).create(runtime)
+    # Rebuild when dependencies change so removed heavy packages do not linger.
+    venv.EnvBuilder(with_pip=True, clear=runtime.exists()).create(runtime)
     subprocess.run(
         [
             str(runtime_python),
