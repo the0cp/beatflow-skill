@@ -7,17 +7,20 @@ hard structural contracts, realizes exact notes, and exports deterministic
 Standard MIDI. Musical decisions remain inspectable: timing, roles, phrases,
 arrangement, voices, and themes are data rather than hidden model state.
 
-BeatFlow 3.0 requires Python 3.10 or newer. Its runtime has two dependencies:
-Pydantic and Mido. It does not require `music21`.
+[BeatFlow 3.1.0](CHANGELOG.md) requires Python 3.10 or newer. Its only runtime
+dependencies are Pydantic and Mido. You can use it without `music21`.
 
 ## Examples
 
-These are MIDI output snapshots, not templates used by the engine.
-
-| Composition | MIDI | Focus |
+| Example | Files | Listen for |
 | --- | --- | --- |
-| After the Last Tram | [Download](examples/neo-soul.mid) | Neo-soul with extended voicings, independent bass, and foreground space |
-| A Letter in Four Seasons | [Download](examples/theme-and-variation.mid) | A theme developed through transposition, augmentation, inversion, and return |
+| Trap · 144 BPM · F minor | [MP3 (1:49)](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mp3?raw=true) · [MIDI](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mid) | A bell hook over a half-time beat, sliding 808 bass and shifting hi-hat accents |
+| After the Last Tram | [MIDI](examples/neo-soul.mid) | Neo-soul with extended voicings, independent bass, and space around the melody |
+| A Letter in Four Seasons | [MIDI](examples/theme-and-variation.mid) | A theme developed through transposition, augmentation, inversion, and return |
+
+In the Trap example, the drums drop out at **1:00** and the hook returns
+at **1:13**. BeatFlow exported the notes. A separate production pass added
+the 808 pitch bends to the MIDI and rendered the MP3 with custom synths.
 
 ## Design
 
@@ -121,9 +124,41 @@ python skills/beatflow-skill/scripts/run.py analyze song.composition.json --outp
 python skills/beatflow-skill/scripts/run.py compare first.json second.json --output comparison.json
 python skills/beatflow-skill/scripts/run.py compare before.json after.json --revision --output revision.json
 python skills/beatflow-skill/scripts/run.py inspect song.mid
+python skills/beatflow-skill/scripts/run.py compare first.mid second.mid --track 1 --bars 9:16 --pitch-range 72:127
+python skills/beatflow-skill/scripts/run.py compare first.json second.json --function foreground --bars 9:16
 python skills/beatflow-skill/scripts/run.py inspect --schema --output composition.schema.json
 python skills/beatflow-skill/scripts/run.py self-check
 ```
+
+## Listen across a phrase boundary
+
+Try the bell part from the Trap example, starting at **0:07**. From the
+repository root, inspect two four-bar phrases on track 1.
+
+```bash
+python skills/beatflow-skill/scripts/run.py inspect examples/trap_144bpm_f_minor_808_glides_bell_pluck.mid --track 1 --bars 5:12 --window-bars 4 --events
+```
+
+The first phrase has 14 attacks and the second has 15. Both end with a C5
+that starts on the last eighth note and lasts until the next downbeat.
+Look at `last_attack`, `release` and `next_attack` in each window.
+
+Develop a motif into a line over changing harmony. Keep the next entrance
+when auditioning the transition. For fluent solos, shape the acceleration,
+accent pattern and exit of each run. Try both a continuation in the lead
+and a reply from another voice. See the [writing guide](skills/beatflow-skill/references/phrasing.md).
+
+`analyze` now follows each performed occurrence, including its mutes, gates
+and transposition. It reports the longest internal break, the last attack and
+release, possible replies, and the next entrance. A repeated ending can be
+deliberate. `compare` keeps the six plan dimensions separate from the performed
+note changes. Select a declared voice in JSON or check a MIDI track with
+`--events` before inferring a melody. See [diagnostics and selection](skills/beatflow-skill/references/diagnostics.md).
+
+**Upgrading from 3.0** — Segment starts now affect MIDI timing and harmony
+lookup. Remove any workaround that added the segment start to event times.
+Repeated contracts use `intent_id@occurrence_id`. Simultaneous notes count as
+one attack in stage and arrival budgets. The Composition schema stays at 1.2.
 
 ## Supported musical model
 
@@ -157,7 +192,7 @@ Repository layout:
 - `skills/beatflow-skill/scripts/beatflow_core`: compact runtime
 - `skills/beatflow-skill/references`: conditional format/diagnostic/architecture detail
 - `examples`: listening snapshots
-- `tests`: core, counterpoint, and thematic regression tests
+- `tests`: composition, phrasing, counterpoint, and thematic regression tests
 
 ## License
 

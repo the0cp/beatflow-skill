@@ -139,19 +139,6 @@ def _target_pitch_class(
     )
 
 
-def _pitch_class(
-    composition: Composition,
-    section: SectionPlan,
-    event: PitchedEvent,
-) -> int:
-    return _target_pitch_class(
-        composition,
-        section,
-        event.onset.fraction,
-        event.target,
-    )
-
-
 def _candidate_pitches(pc: int, low: int, high: int) -> list[int]:
     return [pitch for pitch in range(low, high + 1) if pitch % 12 == pc]
 
@@ -197,6 +184,7 @@ def _transition_cost(
 def _fixed_candidates(
     composition: Composition,
     section: SectionPlan,
+    onset: Fraction,
     event: PitchedEvent,
     register: TrackPlan | VoicePlan,
 ) -> list[int]:
@@ -211,7 +199,7 @@ def _fixed_candidates(
         )
     if event.target.basis == "relative":
         raise CompositionCompileError("Relative targets require a previous pitch.")
-    pc = _pitch_class(composition, section, event)
+    pc = _target_pitch_class(composition, section, onset, event.target)
     return _candidate_pitches(pc, register.register_low, register.register_high)
 
 
@@ -220,17 +208,18 @@ def _realize_pitched_events(
     section: SectionPlan,
     segment: SegmentPlan,
     register: TrackPlan | VoicePlan,
-    events: list[PitchedEvent],
+    events: list[tuple[Fraction, PitchedEvent]],
 ) -> list[int]:
     if not events:
         return []
-    if events[0].target.basis == "relative":
+    first_onset, first = events[0]
+    if first.target.basis == "relative":
         raise CompositionCompileError(
             f"Segment '{segment.id}' begins with a relative pitch target."
         )
 
     first_candidates = _fixed_candidates(
-        composition, section, events[0], register
+        composition, section, first_onset, first, register
     )
     if not first_candidates:
         raise CompositionCompileError(
@@ -238,13 +227,13 @@ def _realize_pitched_events(
         )
     costs: list[dict[int, tuple[float, int | None]]] = [
         {
-            pitch: (_local_cost(events[0], pitch, register), None)
+            pitch: (_local_cost(first, pitch, register), None)
             for pitch in first_candidates
         }
     ]
 
     for index in range(1, len(events)):
-        event = events[index]
+        onset, event = events[index]
         layer: dict[int, tuple[float, int | None]] = {}
         if event.target.basis == "relative":
             semitones = int(event.target.semitones)
@@ -257,7 +246,7 @@ def _realize_pitched_events(
             ]
         else:
             candidates = _fixed_candidates(
-                composition, section, event, register
+                composition, section, onset, event, register
             )
             pairs = [
                 (previous_pitch, pitch)
@@ -270,7 +259,7 @@ def _realize_pitched_events(
                 previous_cost
                 + _local_cost(event, pitch, register)
                 + _transition_cost(
-                    events[index - 1],
+                    events[index - 1][1],
                     event,
                     previous_pitch,
                     pitch,
@@ -369,25 +358,23 @@ def _compile_segment(
     composition: Composition,
     section: SectionPlan,
     segment: SegmentPlan,
-    track: TrackPlan,
     register: TrackPlan | VoicePlan,
 ) -> list[_SegmentNote]:
-    pitched_events = [
-        event for event in segment.events if isinstance(event, PitchedEvent)
-    ]
+    # Harmony and all event kinds share section time from here onward.
+    offset = segment.start.fraction
+    events = [(offset + event.onset.fraction, event) for event in segment.events]
     pitched_pitches = _realize_pitched_events(
         composition,
         section,
         segment,
         register,
-        pitched_events,
+        [(at, event) for at, event in events if isinstance(event, PitchedEvent)],
     )
     pitch_cursor = 0
     previous_voicing: list[int] | None = None
     notes: list[_SegmentNote] = []
 
-    for event_index, event in enumerate(segment.events):
-        start = event.onset.fraction
+    for event_index, (start, event) in enumerate(events):
         duration = event.duration.fraction
         if isinstance(event, DrumEvent):
             notes.append(
@@ -417,14 +404,14 @@ def _compile_segment(
                 )
             )
         elif isinstance(event, ChordEvent):
-            harmony = _active_harmony(section, event.onset.fraction)
+            harmony = _active_harmony(section, start)
             low = event.low if event.low is not None else register.register_low
             high = event.high if event.high is not None else register.register_high
             top_pc = (
                 _target_pitch_class(
                     composition,
                     section,
-                    event.onset.fraction,
+                    start,
                     event.top_target,
                 )
                 if event.top_target is not None
@@ -549,7 +536,6 @@ def realize_composition(
                     composition,
                     section,
                     segment,
-                    track,
                     register,
                 ),
                 track,
@@ -574,8 +560,8 @@ def realize_composition(
                     pitch=note.pitch,
                     local_onset=note.onset,
                     absolute_onset=absolute_offset + note.onset,
-                    duration=note.duration,
-                    velocity=note.velocity,
+                    duration=Fraction(max(1, round(note.duration * composition.ppq)), composition.ppq),
+                    velocity=max(1, min(127, round(note.velocity * track.volume))),
                     event_type=note.event_type,
                     functions=tuple(segment.functions),
                     motif=note.motif,

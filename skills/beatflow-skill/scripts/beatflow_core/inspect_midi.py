@@ -3,11 +3,61 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict, deque
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 from mido import MidiFile, merge_tracks, tick2second
+
+from .meter import meter_profile
+from .models import TimeSignature
+from .performance import Performance
+from .realized_score import RealizedNote, SourceRef
+
+
+def midi_performance(path: str | Path) -> Performance:
+    """Read physical note gates, retaining track/message positions and MIDI channels."""
+    midi = MidiFile(path)
+    ppq = midi.ticks_per_beat
+    if midi.type == 2 or ppq <= 0:
+        raise ValueError("Local comparison requires a shared metrical MIDI timeline.")
+    notes = []
+    length = 0
+    signature = TimeSignature()
+    for index, track in enumerate(midi.tracks):
+        tick = 0
+        active = defaultdict(deque)
+        for i, msg in enumerate(track):
+            tick += msg.time
+            if msg.type == "time_signature":
+                meter = TimeSignature(numerator=msg.numerator, denominator=msg.denominator)
+                if tick and meter != signature:
+                    raise ValueError("Local MIDI windows require constant meter. Inspect without filters for totals.")
+                signature = meter
+            if msg.type not in {"note_on", "note_off"}:
+                continue
+            key = (msg.channel, msg.note)
+            if msg.type == "note_on" and msg.velocity:
+                active[key].append((tick, msg.velocity, i))
+                continue
+            if not active[key]:
+                continue
+            start, velocity, event = active[key].popleft()
+            onset = Fraction(start, ppq)
+            source = SourceRef("", "", "", str(index), None, event, 0,
+                               f"tracks[{index}][{event}]", channel=msg.channel)
+            notes.append(RealizedNote(
+                source=source, pitch=msg.note, local_onset=onset, absolute_onset=onset,
+                duration=Fraction(tick - start, ppq), velocity=velocity,
+                event_type="drum" if msg.channel == 9 else "pitched", functions=(),
+            ))
+        if any(active.values()):
+            raise ValueError(f"Missing note-off on track {index}. Cannot establish releases.")
+        length = max(length, tick)
+    notes.sort(key=lambda n: (n.absolute_onset, n.source.track_id, n.source.event_index))
+    return Performance(Path(path).name, tuple(notes), meter_profile(signature), Fraction(length, ppq),
+                       "midi", tuple(str(i) for i in range(len(midi.tracks))))
 
 
 def inspect_midi(path: str | Path) -> dict[str, Any]:

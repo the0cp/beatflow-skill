@@ -40,6 +40,12 @@ onset and duration must resolve to an integer MIDI tick at the chosen PPQ.
 Segment event onsets are relative to the segment; segment starts are relative
 to the section.
 
+Use `gesture(unit, steps)` and `segment.place(cell, onset)` to expand a rhythm
+into editable events. `hit(target, units=...)` advances the cursor, `hold()`
+extends a note, `same()` reattacks and `rest()` leaves space. Articulation
+labels describe intent. Set audible note lengths with duration or an occurrence
+gate. Gate changes round to MIDI ticks with a one-tick minimum.
+
 Meter-aware helpers are available on `SongBuilder`: `at(bar, tactus, ...)`,
 `tactus(count)`, and `bars(count)`. Prefer them when quarter-note arithmetic
 would obscure compound or asymmetric meter.

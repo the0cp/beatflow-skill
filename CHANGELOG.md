@@ -1,0 +1,42 @@
+# Changelog
+
+## 3.1.0 — 2026-12-12
+
+### Added
+
+- `inspect` and `compare` can select bars, tracks and pitch ranges in MIDI
+  or Composition files. Split passages into windows, show individual notes,
+  isolate the highest note at each onset or exclude specific events.
+  Composition files also support selection by voice and musical function.
+- `compare` shows note changes between MIDI takes or between Composition
+  revisions by onset, duration, pitch, velocity and part. It reports the
+  six dimensions of the composition plan separately.
+- `analyze` follows a phrase through its last attack, release and next
+  entrance. Reports distinguish sustained notes from silence, locate the
+  longest gap and the longest fast run, and show where another part may
+  answer. These observations guide listening and carry no quality score.
+- The [phrasing guide](skills/beatflow-skill/references/phrasing.md) covers
+  testing a melody over a pulse, shaping solos, varying piano touch and
+  building contrast when a section returns.
+- The [144 BPM Trap example](README.md#examples) includes editable MIDI
+  and a separately rendered 320 kbps MP3. A [walkthrough](README.md#listen-across-a-phrase-boundary)
+  shows how to inspect the bell melody across two phrases.
+
+### Changed
+
+- Diagnostics follow each play of a section, including mutes, transposition,
+  note lengths and notes held over from the previous section. Repeated
+  contracts use `intent_id@occurrence_id` in reports.
+- Phrase stages and post-arrival limits count simultaneous notes as one
+  attack. A sustained note can satisfy an arrival without a fresh attack.
+
+### Fixed
+
+- Segment starts now affect note placement and chord lookup consistently.
+  When upgrading from 3.0, remove any manual segment offset added to event
+  times. Keep event onsets relative to their segment.
+- Diagnostics and MIDI export now use the same track-adjusted velocities
+  and note durations rounded to MIDI ticks.
+
+Composition stays at schema version 1.2. Runtime dependencies remain
+Pydantic and Mido.

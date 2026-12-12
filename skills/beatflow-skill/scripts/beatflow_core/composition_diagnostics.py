@@ -3,16 +3,20 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations
 from typing import Any
 
 from .composition_compiler import CompositionCompileError, realize_composition
-from .composition_models import Composition
+from .composition_models import Composition, PhraseStageIntent
 from .composition_validation import validate_composition
 from .counterpoint_diagnostics import analyze_counterpoint
 from .diagnostic_models import DiagnosticIssue, DiagnosticLocation, DiagnosticReport
+from .harmony_utils import parse_chord_symbol
+from .meter import MeterProfile
+from .performance import Performance, Selection, compare_performances, mark_repeated_landing
+from .realized_score import RealizedNote
 from .thematic_diagnostics import analyze_thematic_relations
 
 
@@ -34,20 +38,6 @@ def _merged(spans: list[tuple[Fraction, Fraction]]) -> list[tuple[Fraction, Frac
     return result
 
 
-def _activity(section) -> dict[str, list[tuple[Fraction, Fraction, str]]]:
-    result: defaultdict[str, list[tuple[Fraction, Fraction, str]]] = defaultdict(list)
-    for segment in section.segments:
-        for event in segment.events:
-            span = (
-                segment.start.fraction + event.onset.fraction,
-                segment.start.fraction + event.onset.fraction + event.duration.fraction,
-                segment.id,
-            )
-            for function in segment.functions:
-                result[function].append(span)
-    return dict(result)
-
-
 def _duration(spans: list[tuple[Fraction, Fraction]]) -> Fraction:
     return sum((end - start for start, end in _merged(spans)), Fraction(0))
 
@@ -59,14 +49,226 @@ def _intersection_duration(
     return sum((_overlap(a, b) for a in _merged(left) for b in _merged(right)), Fraction(0))
 
 
-def _loc(section_id: str, segment_id: str | None = None, onset: Fraction | None = None) -> list[DiagnosticLocation]:
-    return [
-        DiagnosticLocation(
-            section_id=section_id,
-            segment_id=segment_id,
-            onset=_text(onset) if onset is not None else None,
-        )
+def _stage_metrics(
+    stage: PhraseStageIntent, notes: list[RealizedNote], meter: MeterProfile, start: Fraction, end: Fraction,
+) -> tuple[dict[str, Any], list[str]]:
+    releases: dict[Fraction, Fraction] = {}
+    counts = Counter()
+    for note in notes:
+        at = note.absolute_onset
+        if start <= at < end:
+            releases[at] = max(releases.get(at, at), note.absolute_end)
+            counts[at] += 1
+    times = sorted(counts)
+    count = len(times)
+    polyphonic = sum(n > 1 for n in counts.values())
+    off = [t for t in times if not meter.is_tactus(t)]
+    bridges = sum(releases[t] > (t // meter.tactus + 1) * meter.tactus for t in off)
+    connected = sum(releases[a] >= b for a, b in zip(times, times[1:]))
+    ratio = connected / (count - 1) if count > 1 else None
+    pulse = (count - len(off)) / count if count else None
+    bridge = bridges / len(off) if off else None
+    activity = [(max(n.absolute_onset, start), min(n.absolute_end, end))
+                for n in notes if n.absolute_onset < end and n.absolute_end > start]
+    longest = max((b - a for a, b in _merged(activity)), default=Fraction(0))
+    anchor = stage.entry_anchor
+    units = {"division": meter.division, "tactus": meter.tactus, "bar_downbeat": meter.measure}
+    violations = []
+    if not stage.min_attacks <= count <= stage.max_attacks:
+        violations.append("attack_budget_miss")
+    if not stage.min_polyphonic_attacks <= polyphonic <= stage.max_polyphonic_attacks:
+        violations.append("polyphony_budget_miss")
+    if anchor != "free" and (not times or times[0] % units[anchor]):
+        violations.append("entry_anchor_miss")
+    if stage.min_connected_ratio is not None and ratio is not None and ratio < stage.min_connected_ratio:
+        violations.append("connection_miss")
+    if stage.max_gesture_beats and longest > stage.max_gesture_beats.fraction:
+        violations.append("gesture_too_long")
+    if stage.min_tactus_attack_ratio is not None and pulse is not None and pulse < stage.min_tactus_attack_ratio:
+        violations.append("tactus_ratio_miss")
+    if stage.max_off_tactus_bridge_ratio is not None and bridge is not None and bridge > stage.max_off_tactus_bridge_ratio:
+        violations.append("bridge_ratio_miss")
+    metrics = {
+        "attacks": count, "notes": sum(counts.values()), "polyphonic_attacks": polyphonic,
+        "allowed_attacks": [stage.min_attacks, stage.max_attacks],
+        "allowed_polyphonic_attacks": [stage.min_polyphonic_attacks, stage.max_polyphonic_attacks],
+        "first_position": meter.position(times[0]) if times else None, "entry_anchor": anchor,
+        "connected_ratio": ratio, "min_connected_ratio": stage.min_connected_ratio,
+        "longest_gesture_beats": float(longest),
+        "max_gesture_beats": stage.max_gesture_beats.beats if stage.max_gesture_beats else None,
+        "tactus_attack_ratio": pulse, "min_tactus_attack_ratio": stage.min_tactus_attack_ratio,
+        "off_tactus_bridge_ratio": bridge, "max_off_tactus_bridge_ratio": stage.max_off_tactus_bridge_ratio,
+    }
+    return metrics, violations
+
+
+def _contracts(composition: Composition, performance: Performance, warn) -> dict[str, Any]:
+    sections = {s.id: s for s in composition.sections}
+    counts = Counter(item.section_id for item in composition.timeline)
+    result = {name: {} for name in ("interactions", "silences", "phrases", "phrase_stages", "arrivals")}
+    boundaries = []
+    offset = Fraction(0)
+    lines = {}
+
+    def select(functions):
+        roles = frozenset(functions)
+        if roles not in lines:
+            lines[roles] = [n for n in performance.notes if not roles or roles.intersection(n.functions)]
+        return lines[roles]
+
+    for occurrence in composition.timeline:
+        section = sections[occurrence.section_id]
+        limit = offset + section.length_bars * performance.meter.measure
+        # Include notes sustained into this occurrence, even when all its segments are off.
+        local = [n for n in performance.notes if n.absolute_onset < limit and n.absolute_end > offset]
+        scope = {"section_id": section.id, "occurrence_id": occurrence.id}
+
+        def record(kind, item, values):
+            key = item.id if counts[section.id] == 1 else f"{item.id}@{occurrence.id}"
+            result[kind][key] = {**scope, **values}
+            return {"scope_id": item.id, **result[kind][key]}
+
+        def location(at=None, note=None):
+            ref = note.source if note else None
+            return [DiagnosticLocation(
+                **scope, onset=_text(at) if at is not None else None,
+                path=ref.path if ref else None, voice_id=ref.voice_id if ref else None,
+                segment_id=ref.segment_id if ref else None,
+            )]
+
+        def spans(functions, start, end):
+            return [
+                (max(n.absolute_onset, start), min(n.absolute_end, end))
+                for n in local if (not functions or set(functions).intersection(n.functions))
+                and n.absolute_onset < end and n.absolute_end > start
+            ]
+
+        for intent in composition.interactions:
+            if intent.section_id != section.id:
+                continue
+            left = spans([intent.source], offset, limit)
+            right = spans([intent.target], offset, limit)
+            denominator = min(_duration(left), _duration(right))
+            ratio = float(_intersection_duration(left, right) / denominator) if denominator else 0.0
+            evidence = record("interactions", intent, {
+                "source": intent.source, "target": intent.target, "overlap": round(ratio, 4),
+                "allowed": [intent.minimum_overlap, intent.maximum_overlap],
+            })
+            if not intent.minimum_overlap <= ratio <= intent.maximum_overlap:
+                warn("interaction", "interaction_overlap_miss",
+                     f"Interaction '{intent.id}' falls outside its overlap contract.", evidence,
+                     "Move or shorten notes, or revise the overlap range.", location())
+
+        for silence in section.silences:
+            start = offset + silence.onset.fraction
+            end = start + silence.duration.fraction
+            violations = [
+                n for n in local if n.absolute_onset < end and n.absolute_end > start
+                and (not silence.functions or set(silence.functions).intersection(n.functions))
+            ]
+            evidence = record("silences", silence, {
+                "violations": [performance.event(n) for n in violations[:8]], "notes": len(violations),
+            })
+            if violations:
+                warn("silence", "declared_silence_occupied",
+                     f"Silence '{silence.id}' contains performed notes.", evidence,
+                     "Move or shorten the notes entering the silence.",
+                     location(silence.onset.fraction, violations[0]))
+
+        phrases = {p.id: p for p in section.phrases}
+        windows = []
+        for phrase in sorted(section.phrases, key=lambda p: p.onset.fraction):
+            start = offset + phrase.onset.fraction
+            end = start + phrase.duration.fraction
+            windows.append((phrase, start, end))
+            activity = spans(phrase.functions, start, end)
+            longest = max((b - a for a, b in _merged(activity)), default=Fraction(0))
+            evidence = record("phrases", phrase, {
+                "active_beats": round(float(_duration(activity)), 4),
+                "longest_continuous_beats": round(float(longest), 4),
+            })
+            if phrase.max_continuous_beats and longest > phrase.max_continuous_beats.fraction:
+                warn("phrase", "phrase_continuity_exceeded",
+                     f"Phrase '{phrase.id}' exceeds its continuous-activity budget.", evidence,
+                     "Create a breath or raise the explicit budget.", location(phrase.onset.fraction))
+
+        # An undeclared section is a listening window, never a presumed phrase contract.
+        if not windows and any("foreground" in s.functions for s in section.segments):
+            windows.append((None, offset, limit))
+        for phrase, start, end in windows:
+            functions = phrase.functions if phrase else ["foreground"]
+            if phrase and phrase.attention:
+                functions = [phrase.attention]
+            elif "foreground" in functions or (not functions and any("foreground" in s.functions for s in section.segments)):
+                functions = ["foreground"]
+            window = performance.phrase(select(functions), start, end)
+            window.update(**scope, phrase_id=phrase.id if phrase else None, functions=functions,
+                          basis="declared_phrase" if phrase else "section_window")
+            if boundaries and boundaries[-1]["functions"] == functions:
+                mark_repeated_landing(window, boundaries[-1])
+            boundaries.append(window)
+
+        for stage in section.phrase_stages:
+            functions = stage.functions or phrases[stage.phrase_id].functions
+            notes = [n for n in local if not functions or set(functions).intersection(n.functions)]
+            start = offset + stage.onset.fraction
+            metrics, violations = _stage_metrics(stage, notes, performance.meter, start, start + stage.duration.fraction)
+            evidence = record("phrase_stages", stage, metrics)
+            first = next((n for n in notes if start <= n.absolute_onset < start + stage.duration.fraction), None)
+            for code in violations:
+                warn("phrase", "phrase_stage_" + code, f"Stage '{stage.id}': {code.replace('_', ' ')}.",
+                     evidence, "Check entry, durations and attack groups against the stage declaration.",
+                     location(stage.onset.fraction, first))
+
+        for arrival in section.arrivals:
+            phrase = phrases[arrival.phrase_id]
+            end = offset + phrase.onset.fraction + phrase.duration.fraction
+            at = offset + arrival.onset.fraction
+            functions = arrival.functions or phrase.functions
+            notes = select(functions)
+            sounding = [n for n in notes if n.absolute_onset <= at < n.absolute_end]
+            hold = max((n.absolute_end - at for n in sounding), default=Fraction(0))
+            post = len({n.absolute_onset for n in notes if at < n.absolute_onset < end})
+            symbol = next((h.symbol for h in section.harmony if h.onset.fraction <= at - offset
+                           < h.onset.fraction + h.duration.fraction), None)
+            pitches = [n.pitch for n in sounding if n.event_type != "drum"]
+            supported = None
+            if pitches and symbol:
+                info = parse_chord_symbol(symbol)
+                supported = sum(p % 12 in (*info.pitch_classes, info.bass_pc) for p in pitches)
+            evidence = record("arrivals", arrival, {
+                "hold_beats": round(float(hold), 4), "post_attacks": post,
+                "max_post_attacks": arrival.max_post_attacks, "closure": arrival.closure,
+                "harmony": symbol, "pitches": pitches, "supported_notes": supported,
+                "harmonic_stability": arrival.harmonic_stability,
+                "sounding": [performance.event(n) for n in sounding],
+            })
+            loc = location(arrival.onset.fraction, sounding[0] if sounding else None)
+            if arrival.min_hold and hold < arrival.min_hold.fraction:
+                warn("arrival", "arrival_hold_too_short",
+                     f"Arrival '{arrival.id}' falls short of its minimum hold.", evidence,
+                     "Check the gate and duration of the landing.", loc)
+            elif arrival.closure == "closed" and not sounding:
+                warn("arrival", "arrival_missing", f"Closed arrival '{arrival.id}' has no sounding note.",
+                     evidence, "Check the landing time, selected functions and arrangement.", loc)
+            if post > arrival.max_post_attacks:
+                warn("arrival", "arrival_post_attack_budget_miss",
+                     f"Arrival '{arrival.id}' has too many later attacks.", evidence,
+                     "Check the reply or revise the post-arrival budget.", loc)
+            stability = arrival.harmonic_stability
+            if supported is not None and ((stability == "supported" and not supported)
+                                          or (stability == "resolved" and supported < len(pitches))):
+                warn("arrival", "arrival_harmonic_stability_miss",
+                     f"Arrival '{arrival.id}' misses its declared chord support.", evidence,
+                     "Check the sounding pitches, chord extensions and intended suspensions.", loc)
+        offset = limit
+    result["performance"] = boundaries
+    result["unassessed"] = [
+        "perceived closure, tension, grouping and boundary strength",
+        "stage role, focus, exit intent and reply identity",
+        "harmonic support when pitches or harmony are absent",
     ]
+    return result
 
 
 def diagnose_composition(composition: Composition) -> DiagnosticReport:
@@ -133,168 +335,7 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
                 "Adjust BPM, section lengths, or the timeline.",
             )
 
-    sections = {section.id: section for section in composition.sections}
-    section_activity = {section.id: _activity(section) for section in composition.sections}
-    contract_metrics: dict[str, Any] = {
-        "interactions": {},
-        "silences": {},
-        "phrases": {},
-        "phrase_stages": {},
-        "arrivals": {},
-    }
-
-    for intent in composition.interactions:
-        activity = section_activity[intent.section_id]
-        left = [(a, b) for a, b, _ in activity.get(intent.source, [])]
-        right = [(a, b) for a, b, _ in activity.get(intent.target, [])]
-        denominator = min(_duration(left), _duration(right))
-        ratio = float(_intersection_duration(left, right) / denominator) if denominator else 0.0
-        metrics = {
-            "section_id": intent.section_id,
-            "source": intent.source,
-            "target": intent.target,
-            "overlap": round(ratio, 4),
-            "allowed": [intent.minimum_overlap, intent.maximum_overlap],
-        }
-        contract_metrics["interactions"][intent.id] = metrics
-        if not intent.minimum_overlap <= ratio <= intent.maximum_overlap:
-            warn(
-                "interaction",
-                "interaction_overlap_miss",
-                f"Interaction '{intent.id}' falls outside its overlap contract.",
-                {"scope_id": intent.id, **metrics},
-                "Move or shorten events, or revise the declared overlap range.",
-                _loc(intent.section_id),
-            )
-
-    for section in composition.sections:
-        activity = section_activity[section.id]
-        for silence in section.silences:
-            window = (silence.onset.fraction, silence.onset.fraction + silence.duration.fraction)
-            functions = silence.functions or list(activity)
-            violations = [
-                {"function": function, "segment_id": segment_id}
-                for function in functions
-                for start, end, segment_id in activity.get(function, [])
-                if _overlap(window, (start, end))
-            ]
-            metrics = {"section_id": section.id, "violations": violations}
-            contract_metrics["silences"][silence.id] = metrics
-            if violations:
-                warn(
-                    "silence",
-                    "declared_silence_occupied",
-                    f"Silence '{silence.id}' contains authored activity.",
-                    {"scope_id": silence.id, **metrics},
-                    "Remove, shorten, or move the events that enter the silence.",
-                    _loc(section.id, violations[0]["segment_id"], silence.onset.fraction),
-                )
-
-        for phrase in section.phrases:
-            window = (phrase.onset.fraction, phrase.onset.fraction + phrase.duration.fraction)
-            functions = phrase.functions or list(activity)
-            spans = [
-                (max(start, window[0]), min(end, window[1]))
-                for function in functions
-                for start, end, _ in activity.get(function, [])
-                if _overlap(window, (start, end))
-            ]
-            longest = max((end - start for start, end in _merged(spans)), default=Fraction(0))
-            metrics = {
-                "section_id": section.id,
-                "active_beats": round(float(_duration(spans)), 4),
-                "longest_continuous_beats": round(float(longest), 4),
-            }
-            contract_metrics["phrases"][phrase.id] = metrics
-            if phrase.max_continuous_beats and longest > phrase.max_continuous_beats.fraction:
-                warn(
-                    "phrase",
-                    "phrase_continuity_exceeded",
-                    f"Phrase '{phrase.id}' exceeds its continuous-activity budget.",
-                    {"scope_id": phrase.id, **metrics},
-                    "Create a breath or raise the explicit budget.",
-                    _loc(section.id, onset=phrase.onset.fraction),
-                )
-
-        phrase_functions = {phrase.id: phrase.functions for phrase in section.phrases}
-        for stage in section.phrase_stages:
-            window = (stage.onset.fraction, stage.onset.fraction + stage.duration.fraction)
-            functions = stage.functions or phrase_functions.get(stage.phrase_id) or list(activity)
-            attacks: defaultdict[Fraction, int] = defaultdict(int)
-            for segment in section.segments:
-                if not set(functions) & set(segment.functions):
-                    continue
-                for event in segment.events:
-                    onset = segment.start.fraction + event.onset.fraction
-                    if window[0] <= onset < window[1]:
-                        attacks[onset] += getattr(event, "notes", 1)
-            count = sum(attacks.values())
-            polyphonic = sum(value > 1 for value in attacks.values())
-            metrics = {
-                "section_id": section.id,
-                "attacks": count,
-                "polyphonic_attacks": polyphonic,
-                "allowed_attacks": [stage.min_attacks, stage.max_attacks],
-                "allowed_polyphonic_attacks": [stage.min_polyphonic_attacks, stage.max_polyphonic_attacks],
-            }
-            contract_metrics["phrase_stages"][stage.id] = metrics
-            if not stage.min_attacks <= count <= stage.max_attacks:
-                warn(
-                    "phrase",
-                    "phrase_stage_attack_budget_miss",
-                    f"Phrase stage '{stage.id}' misses its attack budget.",
-                    {"scope_id": stage.id, **metrics},
-                    "Revise the stage events or its explicit attack bounds.",
-                    _loc(section.id, onset=stage.onset.fraction),
-                )
-            if not stage.min_polyphonic_attacks <= polyphonic <= stage.max_polyphonic_attacks:
-                warn(
-                    "phrase",
-                    "phrase_stage_polyphony_budget_miss",
-                    f"Phrase stage '{stage.id}' misses its polyphonic-attack budget.",
-                    {"scope_id": stage.id, **metrics},
-                    "Revise chord attacks or the explicit polyphony bounds.",
-                    _loc(section.id, onset=stage.onset.fraction),
-                )
-
-        for arrival in section.arrivals:
-            phrase = next(item for item in section.phrases if item.id == arrival.phrase_id)
-            phrase_end = phrase.onset.fraction + phrase.duration.fraction
-            functions = arrival.functions or phrase.functions or list(activity)
-            spans = [
-                (start, end, segment_id)
-                for function in functions
-                for start, end, segment_id in activity.get(function, [])
-            ]
-            sounding = [item for item in spans if item[0] <= arrival.onset.fraction < item[1]]
-            hold = max((end - arrival.onset.fraction for _, end, _ in sounding), default=Fraction(0))
-            post_attacks = sum(arrival.onset.fraction < start < phrase_end for start, _, _ in spans)
-            metrics = {
-                "section_id": section.id,
-                "hold_beats": round(float(hold), 4),
-                "post_attacks": post_attacks,
-                "max_post_attacks": arrival.max_post_attacks,
-            }
-            contract_metrics["arrivals"][arrival.id] = metrics
-            if arrival.min_hold and hold < arrival.min_hold.fraction:
-                warn(
-                    "arrival",
-                    "arrival_hold_too_short",
-                    f"Arrival '{arrival.id}' does not sustain for its minimum hold.",
-                    {"scope_id": arrival.id, **metrics},
-                    "Lengthen the arrival tone or lower the explicit minimum.",
-                    _loc(section.id, onset=arrival.onset.fraction),
-                )
-            if post_attacks > arrival.max_post_attacks:
-                warn(
-                    "arrival",
-                    "arrival_post_attack_budget_miss",
-                    f"Arrival '{arrival.id}' has too many post-arrival attacks.",
-                    {"scope_id": arrival.id, **metrics},
-                    "Remove the extra attacks or revise the post-arrival contract.",
-                    _loc(section.id, onset=arrival.onset.fraction),
-                )
-
+    contract_metrics: dict[str, Any] = {}
     try:
         score = realize_composition(composition, _validated=True)
     except CompositionCompileError as exc:
@@ -310,6 +351,7 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
     counterpoint_metrics: dict[str, Any] = {}
     thematic_metrics: dict[str, Any] = {}
     if score is not None:
+        contract_metrics = _contracts(composition, Performance.from_score(composition, score), warn)
         counterpoint = analyze_counterpoint(composition, score)
         thematic = analyze_thematic_relations(composition, score)
         issues.extend(counterpoint.issues)
@@ -380,7 +422,7 @@ def _tokens(composition: Composition) -> dict[str, set[tuple[Any, ...]]]:
     return result
 
 
-def compare_compositions(compositions: list[Composition]) -> dict[str, Any]:
+def compare_compositions(compositions: list[Composition], selection: Selection = Selection()) -> dict[str, Any]:
     if len(compositions) < 2:
         raise ValueError("Compare requires at least two compositions.")
     fingerprints = [_tokens(item) for item in compositions]
@@ -408,6 +450,10 @@ def compare_compositions(compositions: list[Composition]) -> dict[str, Any]:
         "candidates": [item.title for item in compositions],
         "distinct": not any(item["too_similar"] for item in pairs),
         "dimensions": list(fingerprints[0]),
+        "dimension_scope": "Full authored plans. Phrasing compares declared phrase windows and grouping.",
+        "performance": compare_performances(
+            [Performance.from_score(c, realize_composition(c)) for c in compositions], selection,
+        ),
         "quality_score": None,
         "pairs": pairs,
     }
@@ -422,10 +468,11 @@ def _issue_key(issue: DiagnosticIssue) -> tuple[Any, ...]:
         location.section_id if location else None,
         location.segment_id if location else None,
         location.voice_id if location else None,
+        location.occurrence_id if location else None,
     )
 
 
-def compare_revisions(before: Composition, after: Composition) -> dict[str, Any]:
+def compare_revisions(before: Composition, after: Composition, selection: Selection = Selection()) -> dict[str, Any]:
     before_report = diagnose_composition(before)
     after_report = diagnose_composition(after)
     old = {_issue_key(item): item for item in before_report.issues}
@@ -440,15 +487,22 @@ def compare_revisions(before: Composition, after: Composition) -> dict[str, Any]
             "section_id": key[3],
             "segment_id": key[4],
             "voice_id": key[5],
+            "occurrence_id": key[6],
             "message": issue.message,
         }
 
     resolved = sorted(set(old) - set(new), key=str)
     introduced = sorted(set(new) - set(old), key=str)
     persistent = sorted(set(old) & set(new), key=str)
+    performance = None
+    if all(r.structurally_valid and "performance" in r.metrics["contracts"] for r in (before_report, after_report)):
+        performance = compare_performances(
+            [Performance.from_score(c, realize_composition(c)) for c in (before, after)], selection,
+        )
     return {
         "before": before.title,
         "after": after.title,
+        "performance": performance,
         "structurally_valid": {"before": before_report.structurally_valid, "after": after_report.structurally_valid},
         "counts": {"resolved": len(resolved), "introduced": len(introduced), "persistent": len(persistent)},
         "resolved": [describe(key, old) for key in resolved],

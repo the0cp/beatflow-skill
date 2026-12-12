@@ -17,6 +17,7 @@ class SourceRef:
     event_index: int
     note_index: int
     path: str
+    channel: int | None = None
 
 
 @dataclass(frozen=True)

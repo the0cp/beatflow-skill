@@ -82,7 +82,7 @@ def materialize_notes(
                 pitch=note.pitch,
                 start=float(note.absolute_onset),
                 duration=float(note.duration),
-                velocity=max(1, min(127, round(note.velocity * track.volume))),
+                velocity=note.velocity,
             )
         )
     return result

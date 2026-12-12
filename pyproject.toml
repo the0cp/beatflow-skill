@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beatflow-skill"
-version = "3.0"
+version = "3.1.0"
 description = "A compact, intent-driven symbolic composition skill for deterministic MIDI."
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-only" }

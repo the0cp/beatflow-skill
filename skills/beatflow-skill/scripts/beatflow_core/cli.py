@@ -9,16 +9,17 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import ValidationError
 
 from . import __version__
 from .composition_compiler import realize_composition
 from .composition_diagnostics import compare_compositions, compare_revisions, diagnose_composition
-from .composition_models import Composition
+from .composition_models import Composition, MusicalFunction
 from .composition_validation import validate_composition
-from .inspect_midi import inspect_midi
+from .inspect_midi import inspect_midi, midi_performance
+from .performance import Performance, Selection, compare_performances
 from .renderer import render_composition
 
 
@@ -133,29 +134,71 @@ def command_analyze(args: argparse.Namespace) -> int:
         return 2
 
 
+def _selection(args: argparse.Namespace) -> Selection:
+    def bounds(value, label, low, high):
+        if value is None:
+            return None
+        parts = value.split(":")
+        if len(parts) == 2 and all(p.isdecimal() for p in parts):
+            first, last = map(int, parts)
+            if low <= first <= last <= high:
+                return first, last
+        raise ValueError(f"Expected {label} as FIRST:LAST within {low}..{high}.")
+
+    if args.function_name and args.function_name not in get_args(MusicalFunction):
+        raise ValueError(f"Unknown musical function '{args.function_name}'.")
+    return Selection(
+        bars=bounds(args.bars, "--bars", 1, 1_000_000),
+        track=args.track, voice=args.voice, function=args.function_name,
+        pitch_range=bounds(args.pitch_range, "--pitch-range", 0, 127),
+        window_bars=args.window_bars, events=args.events,
+        top=args.top, exclude=tuple(args.exclude_event),
+    )
+
+
 def command_compare(args: argparse.Namespace) -> int:
     try:
-        compositions = [_load_composition(path) for path in args.compositions]
-        if args.revision:
+        selection = _selection(args)
+        midi = [Path(p).suffix.lower() in {".mid", ".midi"} for p in args.compositions]
+        if any(midi):
+            if not all(midi) or args.revision:
+                raise ValueError("Use only MIDI or only Composition files. --revision requires Composition JSON.")
+            payload = {
+                "performance": compare_performances([midi_performance(p) for p in args.compositions], selection),
+                "quality_score": None,
+            }
+        elif args.revision:
+            compositions = [_load_composition(path) for path in args.compositions]
             if len(compositions) != 2:
                 raise ValueError("compare --revision requires exactly two compositions.")
-            payload = compare_revisions(compositions[0], compositions[1])
+            payload = compare_revisions(compositions[0], compositions[1], selection)
         else:
-            payload = compare_compositions(compositions)
+            payload = compare_compositions([_load_composition(p) for p in args.compositions], selection)
         _write_json(payload, args.output)
         return 0
-    except (OSError, ValueError, ValidationError) as error:
+    except (OSError, EOFError, ValueError, ValidationError) as error:
         _write_json(_error(error), args.output)
         return 2
 
 
 def command_inspect(args: argparse.Namespace) -> int:
     try:
+        selection = _selection(args)
         if args.schema:
+            if selection != Selection():
+                raise ValueError("Selection options need a MIDI or Composition file.")
             payload = Composition.model_json_schema()
         elif args.source:
             path = Path(args.source)
-            if path.suffix.lower() in {".mid", ".midi"}:
+            midi = path.suffix.lower() in {".mid", ".midi"}
+            if selection != Selection():
+                if midi:
+                    performance = midi_performance(path)
+                else:
+                    composition = _load_composition(path)
+                    performance = Performance.from_score(composition, realize_composition(composition))
+                payload = {"performance": performance.select(selection)[0]}
+            elif midi:
                 payload = inspect_midi(path)
             else:
                 composition = _load_composition(path)
@@ -167,7 +210,7 @@ def command_inspect(args: argparse.Namespace) -> int:
             raise ValueError("inspect requires a MIDI/Composition path or --schema.")
         _write_json(payload, args.output)
         return 0
-    except (OSError, ValueError, ValidationError) as error:
+    except (OSError, EOFError, ValueError, ValidationError) as error:
         _write_json(_error(error, args.source), args.output)
         return 2
 
@@ -280,6 +323,18 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--schema", action="store_true")
     inspect.add_argument("--output")
     inspect.set_defaults(function=command_inspect)
+
+    for command in (inspect, compare):
+        command.add_argument("--bars", metavar="FIRST:LAST", help="Inclusive bar numbers, starting at 1.")
+        command.add_argument("--window-bars", type=int, help="Group the selection into listening windows.")
+        command.add_argument("--track", help="Composition track ID or zero-based MIDI track number.")
+        command.add_argument("--voice", help="Composition voice ID.")
+        command.add_argument("--function", dest="function_name", help="Composition function, e.g. foreground.")
+        command.add_argument("--pitch-range", metavar="LOW:HIGH", help="Inclusive MIDI key range.")
+        command.add_argument("--events", action="store_true", help="Include selected notes, including held entries.")
+        command.add_argument("--top", action="store_true", help="Keep the highest key per attack after filtering.")
+        command.add_argument("--exclude-event", action="append", default=[], metavar="PATH",
+                             help="Omit a source event path shown by --events. Repeat as needed.")
 
     self_check = commands.add_parser("self-check", help="Run an end-to-end smoke test.")
     self_check.set_defaults(function=command_self_check)
