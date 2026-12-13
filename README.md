@@ -15,12 +15,26 @@ dependencies are Pydantic and Mido. You can use it without `music21`.
 | Example | Files | Listen for |
 | --- | --- | --- |
 | Trap · 144 BPM · F minor | [MP3 (1:49)](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mp3?raw=true) · [MIDI](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mid) | A bell hook over a half-time beat, sliding 808 bass and shifting hi-hat accents |
-| After the Last Tram | [MIDI](examples/neo-soul.mid) | Neo-soul with extended voicings, independent bass, and space around the melody |
-| A Letter in Four Seasons | [MIDI](examples/theme-and-variation.mid) | A theme developed through transposition, augmentation, inversion, and return |
+| Jazz fusion · 120 BPM · A major | [MP3 (2:26)](examples/fusion_120bpm_a_major_alto_sax_piano_slap_bass.mp3?raw=true) · [MIDI](examples/fusion_120bpm_a_major_alto_sax_piano_slap_bass.mid) | An alto sax melody over slap bass and crisp guitar chords, a sixteen-bar piano solo and a three-way unison break |
+| Orchestral · 90 BPM · D major | [MP3 (2:27)](examples/orchestral_90bpm_d_major_woodwinds_strings_horns.mp3?raw=true) · [MIDI](examples/orchestral_90bpm_d_major_woodwinds_strings_horns.mid) | A flute theme in 3/4 passes through clarinet, cello and oboe before a full orchestral return with strings, horns and timpani |
 
 In the Trap example, the drums drop out at **1:00** and the hook returns
 at **1:13**. BeatFlow exported the notes. A separate production pass added
 the 808 pitch bends to the MIDI and rendered the MP3 with custom synths.
+
+In the jazz fusion example, listen for the opening piano and bass riff.
+The piano takes a sixteen-bar solo at **1:04**. At **1:36**, the sax,
+piano and bass rework the riff in octaves, then the sax
+brings back the theme at **1:44**. The MIDI separates the pianist's hands.
+The MP3 adds sax bends and vibrato in a separate render.
+
+In the orchestral example, the flute introduces an eight-bar theme at
+**0:08**. The clarinet takes it to G major at **0:24**, and the cello
+stretches it to sixteen bars at **0:40** while the piano keeps moving.
+At **1:12** the oboe turns each rising interval into a fall and vice versa.
+The first violins bring back the original melody at **1:44**. The MP3
+uses a separate render of the 14 MIDI parts with sampled instruments
+and concert hall reverb.
 
 ## Design
 
