@@ -17,6 +17,7 @@ dependencies are Pydantic and Mido. You can use it without `music21`.
 | Trap · 144 BPM · F minor | [MP3 (1:49)](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mp3?raw=true) · [MIDI](examples/trap_144bpm_f_minor_808_glides_bell_pluck.mid) | A bell hook over a half-time beat, sliding 808 bass and shifting hi-hat accents |
 | Jazz fusion · 120 BPM · A major | [MP3 (2:26)](examples/fusion_120bpm_a_major_alto_sax_piano_slap_bass.mp3?raw=true) · [MIDI](examples/fusion_120bpm_a_major_alto_sax_piano_slap_bass.mid) | An alto sax melody over slap bass and crisp guitar chords, a sixteen-bar piano solo and a three-way unison break |
 | Orchestral · 90 BPM · D major | [MP3 (2:27)](examples/orchestral_90bpm_d_major_woodwinds_strings_horns.mp3?raw=true) · [MIDI](examples/orchestral_90bpm_d_major_woodwinds_strings_horns.mid) | A flute theme in 3/4 passes through clarinet, cello and oboe before a full orchestral return with strings, horns and timpani |
+| Motet · 108 BPM · D Dorian | [MP3 (2:35)](examples/motet_satb_d_dorian_a_cappella.mp3?raw=true) · [MIDI](examples/motet_satb_d_dorian_a_cappella.mid)<br>[PDF](examples/motet_satb_d_dorian_a_cappella.pdf) · [MusicXML](examples/motet_satb_d_dorian_a_cappella.musicxml?raw=true) | Four unaccompanied voices trade a rising fourth in a Palestrina-style setting of *Da pacem, Domine* |
 
 In the Trap example, the drums drop out at **1:00** and the hook returns
 at **1:13**. BeatFlow exported the notes. A separate production pass added
@@ -35,6 +36,14 @@ At **1:12** the oboe turns each rising interval into a fall and vice versa.
 The first violins bring back the original melody at **1:44**. The MP3
 uses a separate render of the 14 MIDI parts with sampled instruments
 and concert hall reverb.
+
+In the motet, the tenor sings first, followed by the alto, soprano and
+bass. At **1:57**, all four voices sing *nisi tu* in the same rhythm.
+At **2:03**, the tenor brings back the opening phrase on *Deus*.
+The score marks 54 half notes per minute in cut time. A separate pass
+added Latin lyrics and expression to the MIDI, produced the PDF and
+MusicXML scores, and rendered the MP3 with choir samples and synthesized
+vowels.
 
 ## Design
 

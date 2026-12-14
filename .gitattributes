@@ -7,6 +7,8 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.json text eol=lf
+*.musicxml text eol=lf
 *.mid binary
 *.midi binary
 *.mp3 binary
+*.pdf binary
