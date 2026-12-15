@@ -113,6 +113,7 @@ class PhraseTests(unittest.TestCase):
         self.assertIsNone(first["longest_internal_gap"])
         self.assertEqual(first["fast_run_end"]["quarter"], "1/4")
         rhythm = summary["rhythm"]
+        self.assertNotIn("transitions", rhythm)
         self.assertEqual(rhythm["downbeat_bars"], [1, 2])
         self.assertEqual(rhythm["other_tracks_on_downbeats"], {"2": 2})
         self.assertEqual(rhythm["same_rhythm_as_previous_bar"], [2])
@@ -122,6 +123,11 @@ class PhraseTests(unittest.TestCase):
                          ("1/4", "3/2", "1/4"))
         self.assertEqual([span[key]["pitch"] for key in ("before", "after")], [69, 71])
         self.assertEqual(span["intervening_attacks"], {"2": 1})
+        links = performance.select(Selection(track="1", events=True))[0]["rhythm"]["transitions"]
+        self.assertIsNone(links[0]["semitones"])
+        self.assertIsNone(links[0]["velocity_delta"])
+        self.assertEqual((links[1]["spacing_q"], links[1]["gap_q"], links[1]["in_gap"]), ("3/2", "0", []))
+        self.assertEqual(links[4]["together"], ["2"])
         empty, _ = performance.select(Selection(track="1", bars=(3, 3)))
         self.assertIsNone(empty["rhythm"]["longest_onset_interval"])
 
@@ -257,6 +263,10 @@ class PhraseTests(unittest.TestCase):
             self.assertEqual(midi_report["tactus_quarters"], "3/2")
             self.assertEqual(score["rhythm"]["downbeat_bars"], [2])
             self.assertEqual(midi_report["rhythm"]["downbeat_bars"], [2])
+            links = score["rhythm"]["transitions"]
+            self.assertEqual(links, midi_report["rhythm"]["transitions"])
+            self.assertEqual([t["semitones"] for t in links], [2, 3])
+            self.assertEqual([t["offset_q"] for t in links], ["3", "7/2"])
             self.assertEqual(midi_report["windows"][1]["next_attack"]["bar"], 3)
             self.assertEqual(midi_report["windows"][0]["last_attack"]["quarter"], "5/2")
             pair = invoke("compare", a, b, "--track", 1, *opts)["performance"]["pairs"][0]
@@ -285,6 +295,29 @@ class PhraseTests(unittest.TestCase):
             midi.save(path)
             with self.assertRaisesRegex(ValueError, "constant meter"):
                 midi_performance(path)
+
+    def test_transitions_count_held_keys_and_distinguish_replies_from_shared_attacks(self):
+        midi = MidiFile(ticks_per_beat=480)
+        lead, bass = MidiTrack(), MidiTrack()
+        midi.tracks.extend([lead, bass])
+        # The pickup holds over two short notes. Its release starts the real gap.
+        for delay, pitch, velocity in [(1440, 60, 72), (480, 64, 80), (120, 64, 0), (120, 65, 67),
+                                       (120, 65, 0), (120, 60, 0), (480, 67, 81), (480, 67, 0)]:
+            lead.append(Message("note_on", note=pitch, velocity=velocity, time=delay))
+        for delay in (2400, 360):
+            bass.append(Message("note_on", note=40, velocity=75, time=delay))
+            bass.append(Message("note_off", note=40, time=120))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "held.mid"
+            midi.save(path)
+            performance = midi_performance(path)
+        scope = Selection(track="0", bars=(2, 2), events=True)
+        entry, mid, last = performance.select(scope)[0]["rhythm"]["transitions"]
+        self.assertEqual((entry["offset_q"], entry["spacing_q"], entry["gap_q"]), ("0", None, "-1"))
+        self.assertIsNone(entry["semitones"])
+        self.assertEqual((mid["gap_q"], mid["velocity_delta"], mid["in_gap"]), ("-1/2", -13, []))
+        self.assertEqual(last, {"offset_q": "2", "spacing_q": "3/2", "gap_q": "1", "semitones": 2,
+                                "velocity_delta": 14, "in_gap": ["1"], "together": ["1"]})
 
     def test_shared_keys_track_top_line_and_manual_correction(self):
         midi = MidiFile(ticks_per_beat=480)

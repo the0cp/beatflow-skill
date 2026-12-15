@@ -11,6 +11,12 @@
 - The [sax timing study](evaluation/returns.md#sax-timing-study) isolates
   attack placement in a four-bar return. The earlier listening set now
   uses the same revision engine and retains its original MIDI files.
+- Focused `inspect --events` and `compare --events` reports show attack
+  spacing, key releases, pitch and velocity changes, and which other tracks
+  enter during a gap or alongside the next attack.
+- The [local edit study](evaluation/decisions.md) adds isolated timing and
+  touch comparisons, identical pairs, separate difference judgments and
+  measurements of note extensions on two sound banks.
 
 ## 3.1.0 — 2026-12-12
 

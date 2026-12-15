@@ -238,6 +238,9 @@ The [evaluation guide](evaluation/README.md) includes twelve prewritten briefs,
 optional loudness matching with FFmpeg and a [pilot report](evaluation/pilot.md).
 The [theme return study](evaluation/returns.md) isolates pitch, note length
 and bass changes in five pieces for randomized listening.
+The [local edit study](evaluation/decisions.md) tests six changes on the
+same two phrases. It includes identical pairs and measures how much extra
+sound a longer MIDI note produces on two different sound banks.
 The evaluation tools live outside the installed skill.
 
 ## Develop

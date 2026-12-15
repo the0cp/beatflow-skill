@@ -85,7 +85,8 @@ def aggregate(report: dict, forms: list[Form]) -> dict:
 class Trial(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
-    kind: Literal["gate", "pitch", "bass", "onset"]
+    kind: Literal["gate", "pitch", "bass", "onset", "accent", "reply", "same"]
+    difference: Literal["yes", "no", "unclear"] | None = None
     original_side: Literal["A", "B"]
     played: list[Literal["statement", "A", "B"]]
     answers: dict[Literal["preference", "continuity", "development"], Literal["A", "B", "tie", "unclear"]]
@@ -109,6 +110,12 @@ def preferences(report: dict, forms: list[Ballot]) -> dict:
         for k, t in r["takes"].items()
         if k != "original"
     }
+    decisions = report.get("protocol") == 2
+    expected = set(comparisons)
+    controls = {}
+    if decisions:
+        controls = {r["id"]: Counter() for r in report["rows"] if r.get("clips")}
+        expected.update((name, "same") for name in controls)
     counts = defaultdict(lambda: defaultdict(Counter))
     by_edit = defaultdict(lambda: defaultdict(Counter))
     alignment = defaultdict(lambda: defaultdict(Counter))
@@ -118,11 +125,13 @@ def preferences(report: dict, forms: list[Ballot]) -> dict:
             raise ValueError("Wrong study or duplicate listening session")
         sessions.add(form.session)
         pairs = [(t.id, t.kind) for t in form.trials]
-        if len(pairs) != len(comparisons) or set(pairs) != comparisons.keys():
+        if len(pairs) != len(expected) or set(pairs) != expected:
             raise ValueError("Missing, duplicate or unknown comparison")
         for trial in form.trials:
-            if trial.answers and set(trial.played) != {"statement", "A", "B"}:
+            if (trial.answers or trial.difference) and set(trial.played) != {"statement", "A", "B"}:
                 raise ValueError("An answered comparison requires all three excerpts")
+            if trial.difference and not decisions:
+                raise ValueError("This study did not ask about differences")
             if trial.note.strip():
                 notes.append(
                     {
@@ -132,6 +141,12 @@ def preferences(report: dict, forms: list[Ballot]) -> dict:
                         "original_side": trial.original_side,
                     }
                 )
+            if trial.kind == "same":
+                controls[trial.id][trial.difference or "skipped"] += 1
+                continue
+            if decisions:
+                counts[trial.id, trial.kind]["difference"][trial.difference or "skipped"] += 1
+                by_edit[trial.kind]["difference"][trial.difference or "skipped"] += 1
             for question in ("preference", "continuity", "development"):
                 answer = trial.answers.get(question, "skipped")
                 if question != "preference":
@@ -144,6 +159,9 @@ def preferences(report: dict, forms: list[Ballot]) -> dict:
                     answer = "original" if answer == trial.original_side else "edit"
                 counts[trial.id, trial.kind][question][answer] += 1
                 by_edit[trial.kind][question][answer] += 1
+                if question == "preference" and trial.difference == "yes":
+                    counts[trial.id, trial.kind]["preference_if_heard"][answer] += 1
+                    by_edit[trial.kind]["preference_if_heard"][answer] += 1
     pairs = [
         {
             "id": name,
@@ -158,6 +176,7 @@ def preferences(report: dict, forms: list[Ballot]) -> dict:
     return {
         "study": report["study"],
         "sessions": len(sessions),
+        **({"identical_pairs": controls} if decisions else {}),
         "by_edit": by_edit,
         "agreement_with_preference": alignment,
         "comparisons": pairs,

@@ -66,6 +66,18 @@ interval. Check both ends of the longest fast run in each window. Isolate the
 main voice to hear past rolled chords or graces.
 These observations never set targets, affect scores or trigger warnings.
 
+With a focused selection and `--events`, read `rhythm.transitions` beside
+`events`. Match each arrival by `offset_q`. Times are in quarter notes.
+
+- `spacing_q` runs from the preceding attack to this one. `gap_q` runs
+  from the latest key release so far. Zero means touching, negative means
+  overlap. A held entry can supply a release without an in-range attack.
+- `semitones` and `velocity_delta` compare two single attacks. Chords
+  leave both blank and drums omit pitch motion. `--top` changes the line.
+- `in_gap` lists other tracks starting notes from release up to the
+  arrival, `together` those starting exactly at it. Held backing notes
+  and other voices on the selected tracks are outside both lists.
+
 Ranges include both endpoints. MIDI tracks are zero-based, including any
 conductor. JSON uses track and voice IDs or `--function`. Use `--events` to
 check extraction. After pitch filtering, `--top` keeps one highest note per

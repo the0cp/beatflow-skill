@@ -56,9 +56,18 @@ fixed. Shuffle the takes. Allow ties and the original. Recheck on another
 song before generalizing. Label score-only observations when playback is
 unavailable.
 
-For a stop-start line, try moving a group of attacks across the bar line
-while keeping the pitches, lengths and touch. Where does the displaced
-space belong? Check the pickup, the harmony under the new accent and the
-next reply. If the rhythm already speaks, try a change of touch, a more
-distinct arrival, or a bass answer under the unchanged hook. Compare each
-idea against the same source. Leave a deliberate breath or repetition alone.
+Find the first moment the line loses you. Listen from the pickup through
+the next reply. Check that arrival in `rhythm.transitions`. Pick one test
+that fits what you hear. Leave a deliberate breath or repetition alone.
+
+- Tap the attacks. If the grouping keeps restarting, move a few attacks
+  across the bar. Keep lengths and pitches. Where does the space move?
+- If the pulse works but a note dies early, try extending that note.
+  Check the tail on the actual patch. A pluck may already have decayed.
+- If every pair leans the same way, exchange two accents. If the accent
+  lands well but the tune wanders, sing a different route to the arrival.
+- If the line works alone, keep it. Try moving a bass attack into the
+  gap, or change the bass pitch if the arrival needs different harmony.
+
+Return to the original between tests. Check the harmony and the next
+entrance in the full mix before keeping a change.

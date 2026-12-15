@@ -25,7 +25,7 @@ def render(out: Path, sf: Path, vlc: str) -> None:
             if sha256(source_midi.read_bytes()).hexdigest() != row["takes"][kind]["midi_sha256"]:
                 raise ValueError(f"Unexpected source MIDI: {source_midi}")
             mid = mido.MidiFile(source_midi)
-            changed = "Bass" if kind == "bass" else row["track"]
+            changed = "Bass" if kind in ("bass", "reply") else row["track"]
             inputs = []
             for part in groups:
                 stem = stems / f"{name}_{kind if part == changed else 'original'}_{part}.flac"

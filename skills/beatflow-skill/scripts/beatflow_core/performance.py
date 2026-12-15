@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
@@ -166,7 +166,7 @@ class Performance:
         result["possible_replies"] = [self.event(n) for n in list(replies.values())[:4]]
         return result
 
-    def rhythm(self, selected: list[RealizedNote], start: Fraction, end: Fraction) -> dict[str, Any]:
+    def rhythm(self, selected: list[RealizedNote], start: Fraction, end: Fraction, *, events: bool = False) -> dict[str, Any]:
         """Describe the selected line across windows. Keep spacing independent of note-offs."""
         measure = self.meter.measure
         patterns = {}
@@ -218,7 +218,38 @@ class Performance:
                     track for at, track in others if before.absolute_onset < at < after.absolute_onset
                 )),
             }
+        if events:
+            result["transitions"] = self.transitions(selected, start, list(others))
         return result
+
+    def transitions(self, selected: list[RealizedNote], start: Fraction,
+                    others: list[tuple[Fraction, str]]) -> list[dict]:
+        """Trace arrivals across the selection, including keys held through later attacks."""
+        rows = []
+        release = None
+        previous = []
+        times = [at for at, _ in others]
+        for at, group in groupby(selected, _onset):
+            notes = list(group)
+            latest = max(n.absolute_end for n in notes)
+            if at >= start:
+                if release is not None:
+                    left = bisect_left(times, release)
+                    right = bisect_left(times, at)
+                    single = len(previous) == len(notes) == 1
+                    pitched = single and previous[0].event_type != "drum" and notes[0].event_type != "drum"
+                    rows.append({
+                        "offset_q": str(at - start),
+                        "spacing_q": str(at - previous[0].absolute_onset) if previous else None,
+                        "gap_q": str(at - release),
+                        "semitones": notes[0].pitch - previous[0].pitch if pitched else None,
+                        "velocity_delta": notes[0].velocity - previous[0].velocity if single else None,
+                        "in_gap": sorted({track for _, track in others[left:right]}),
+                        "together": sorted(track for _, track in others[right:bisect_right(times, at)]),
+                    })
+                previous = notes
+            release = latest if release is None else max(latest, release)
+        return rows
 
     def bounds(self, selection: Selection) -> tuple[Fraction, Fraction]:
         if self.source == "midi" and (selection.voice or selection.function or selection.phrase):
@@ -277,7 +308,7 @@ class Performance:
             "selection": vars(selection), "notes": len(selected), "window_focus": focus, "windows": windows,
         }
         if focused:
-            summary["rhythm"] = self.rhythm(selected, start, end)
+            summary["rhythm"] = self.rhythm(selected, start, end, events=selection.events)
         if self.source == "midi":
             summary["limits"] = "Selected keys only. Voice, phrase boundaries and replies are hypotheses. Pedal excluded."
         if selection.events:

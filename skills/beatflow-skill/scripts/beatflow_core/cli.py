@@ -386,7 +386,7 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--window-bars", type=int, help="Group the selection into listening windows.")
         command.add_argument("--function", dest="function_name", help="Composition function, e.g. foreground.")
         command.add_argument("--pitch-range", metavar="LOW:HIGH", help="Inclusive MIDI key range.")
-        command.add_argument("--events", action="store_true", help="Include selected notes, including held entries.")
+        command.add_argument("--events", action="store_true", help="List notes, held entries and focused transitions.")
         command.add_argument("--top", action="store_true", help="Keep the highest key per attack after filtering.")
         command.add_argument("--exclude-event", action="append", default=[], metavar="PATH",
                              help="Omit a source event path shown by --events. Repeat as needed.")

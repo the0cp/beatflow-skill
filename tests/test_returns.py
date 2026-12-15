@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from array import array
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
@@ -12,7 +13,7 @@ from uuid import uuid4
 from beatflow_core.inspect_midi import midi_performance
 
 from evaluation.listening import Ballot, preferences
-from evaluation.returns import HERE, Return, describe, pack, prepare, verify_edit
+from evaluation.returns import HERE, Return, describe, extension_levels, pack, prepare, verify_edit
 
 
 class ReturnStudyTests(unittest.TestCase):
@@ -121,6 +122,45 @@ class ReturnStudyTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected changes"):
                     verify_edit(old, other, "1", 18, "onset")
 
+    def test_decisions_keep_the_same_sources_and_isolate_each_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            prepare(out, decisions=True)
+            rows = json.loads((out / "analysis.json").read_bytes())
+            self.assertEqual([r["track"] for r in rows], ["Sax", "Guitar"])
+            for row in rows:
+                name, takes = row["id"], row["takes"]
+                self.assertEqual(set(takes), {"original", "onset", "accent", "gate", "pitch", "reply", "bass"})
+                self.assertEqual(len({t["midi_sha256"] for t in takes.values()}), 7)
+                for kind in ("original", "pitch", "gate", "bass"):
+                    path = out / f"{name}_{kind}.mid"
+                    self.assertEqual(path.read_bytes(), (self.out / path.name).read_bytes())
+                old = row["analysis"]["return"]
+                moved = takes["onset"]["analysis"]["return"]
+                self.assertEqual((moved["silent_q"], moved["attacks"]), (old["silent_q"], old["attacks"]))
+                self.assertLess(moved["internal_gaps"], old["internal_gaps"])
+                self.assertTrue(takes["reply"]["analysis"]["focus"]["identical_starts"])
+                self.assertFalse(takes["reply"]["analysis"]["backing"]["identical_starts"])
+                base = midi_performance(out / f"{name}_original.mid")
+                accent = midi_performance(out / f"{name}_accent.mid")
+                self.assertEqual(sorted(n.velocity for n in base.notes), sorted(n.velocity for n in accent.notes))
+                self.assertEqual(takes["accent"]["changed_notes"], 8)
+                with self.assertRaisesRegex(ValueError, "Unexpected changes"):
+                    verify_edit(base, accent, "1", old["bar"], "onset")
+
+    def test_added_hold_uses_stereo_frames_and_the_original_attack(self):
+        # The attack is left-only for 50 ms. The late spike precedes the old release.
+        old = array("f", [1, 0] * 1600 + [0, 8] + [0, 0.25] * 3 + [0, 0] * 2)
+        new = array("f", [0, 0] * 1601 + [0, 0.5] * 3 + [0, 0] * 2)
+        result = extension_levels(old, new, [(0, 1601, 1604)])
+        self.assertEqual(result["median_tail_db"], -6.0)
+        self.assertEqual(result["median_difference_db"], -12.0)
+        silent = extension_levels(old, old, [(0, 1604, 1606)])
+        self.assertIsNone(silent["median_tail_db"])
+        self.assertIsNone(silent["median_difference_db"])
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            extension_levels(old, new, [(0, 1601, 1607)])
+
     def test_rejects_another_part_wrong_edit_or_wrong_window(self):
         name = "fusion_108_guitar_trio"
         base = midi_performance(self.out / (name + "_original.mid"))
@@ -188,6 +228,31 @@ class BallotTests(unittest.TestCase):
             summary["agreement_with_preference"]["gate"]["continuity"],
             {"same_side": 1, "opposite_sides": 1, "undecided_or_skipped": 2},
         )
+
+    def test_detection_is_separate_and_controls_never_vote(self):
+        yes = self.ballot("A", preference="B")
+        no = self.ballot("B", preference="B")
+        yes.trials[0].difference = "yes"
+        no.trials[0].difference = "no"
+        with self.assertRaisesRegex(ValueError, "did not ask"):
+            preferences(self.report, [yes])
+        self.report["protocol"] = 2
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            preferences(self.report, [yes])
+        for form in (yes, no):
+            form.trials.append(form.trials[0].model_copy(update={"kind": "same"}))
+        result = preferences(self.report, [yes, no])
+        self.assertEqual(result["identical_pairs"], {"fixture": {"yes": 1, "no": 1}})
+        self.assertEqual(set(result["by_edit"]), {"gate"})
+        self.assertEqual(len(result["comparisons"]), 1)
+        gate = result["by_edit"]["gate"]
+        self.assertEqual(gate["difference"], {"yes": 1, "no": 1})
+        self.assertEqual(gate["preference"], {"edit": 1, "original": 1})
+        self.assertEqual(gate["preference_if_heard"], {"edit": 1})
+        no.trials[1].answers = {}
+        no.trials[1].played = ["A", "B"]
+        with self.assertRaisesRegex(ValueError, "all three"):
+            preferences(self.report, [no])
 
     def test_rejects_stale_incomplete_and_repeated_responses(self):
         form = self.ballot("B", preference="A")

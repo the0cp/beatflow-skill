@@ -31,6 +31,7 @@ button.main,button[aria-pressed=true]{background:var(--deep);border-color:var(--
 .players{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
 .players button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:13px 18px;font-size:19px}
 .players button span{font-size:13px;font-weight:500}
+#review:not([hidden])~.deck .players button{font-size:16px}
 .timeline{height:5px;background:#52776e;border-radius:6px;margin:18px 0 9px;overflow:hidden}
 .timeline div{background:var(--accent);width:0;height:100%}
 .option{display:grid;grid-template-columns:minmax(260px,1fr) auto;justify-content:space-between;gap:10px;border-bottom:1px solid #ebeee8;padding:12px 0}
@@ -108,9 +109,11 @@ tr:last-child td{border:none}
 const $ = id => document.getElementById(id)
 const study = JSON.parse($('study').textContent)
 const rows = study.rows.filter(row=>row.clips)
-const names = {original:'Original',pitch:'Lead pitch',gate:'Longer lead notes',bass:'Bass pitch',statement:'Theme',onset:'New timing'}
-const questions = {preference:'Which version would you keep listening to?',continuity:'Which melody flows more naturally?',development:'Which version keeps the theme recognizable while adding something new?'}
+const decisions=study.protocol===2
+const names = {original:'Original',pitch:'Lead pitch',gate:'Longer lead notes',bass:'Bass pitch',statement:'Theme',onset:'Lead timing',accent:'Lead velocity swaps',reply:'Bass timing',same:'Original'}
+const questions = {...(decisions?{difference:'Did A and B sound different?'}:{}),preference:'Which version would you keep listening to?',continuity:'Which melody flows more naturally?',development:'Which version keeps the theme recognizable while adding something new?'}
 const labels = {A:'A',B:'B',tie:'Tie',unclear:'Unsure'}
+const detection = {yes:'Yes',no:'No',unclear:'Unsure'}
 function shuffle(values){
   const a=values.slice()
   for(let i=a.length-1;i>0;i--){
@@ -121,7 +124,7 @@ function shuffle(values){
 }
 const order=shuffle(rows)
 const tasks=[]
-const edits=order.map(row=>shuffle(Object.keys(row.takes).filter(k=>k!=='original')))
+const edits=order.map(row=>shuffle(Object.keys(row.takes).filter(k=>k!=='original').concat(decisions?['same']:[])))
 for(let block=0;block<edits[0].length;block++){
   const batch=shuffle(order)
   if(tasks.length && tasks.at(-1).id===batch[0].id)batch.push(batch.shift())
@@ -131,6 +134,12 @@ for(let block=0;block<edits[0].length;block++){
   }
 }
 const single=tasks.length===1
+if(decisions){
+  $('edition').textContent='/ 04'
+  document.querySelector('#blind h1').textContent='Can you hear a difference when the theme returns?'
+  $('instructions').textContent='Some pairs may be identical. Tell us what you hear, then choose a favorite if you have one. You can skip any question. Allow about seven minutes for one pass.'
+  $('method').textContent='Each piece has six edits and one identical pair. We kept the same gain for the theme and every return within a piece. The measurements describe the recordings. Your answers are saved separately when you export them.'
+}
 if(single){
   $('edition').textContent='/ 03'
   $('instructions').textContent='One pair · about 33 seconds of music. Replay as needed, then export your answers before reviewing the edit.'
@@ -146,14 +155,14 @@ function exportForm(){
   const form={study:study.study,session,trials:tasks}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(form,null,2)],{type:'application/json'}))
-  a.download='beatflow-returns-'+session.slice(0,8)+'.json'
+  a.download=(decisions?'beatflow-decisions-':'beatflow-returns-')+session.slice(0,8)+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 function progress(){
-  const done=t=>t.answers.preference!==undefined
+  const done=t=>decisions?t.difference!==undefined:t.answers.preference!==undefined
   $('number').textContent='Pair '+(index+1)+' of '+tasks.length
-  $('count').textContent=single?(done(tasks[0])?'Preference recorded':''):tasks.filter(done).length+' of '+tasks.length+' preferences recorded'
+  $('count').textContent=single?(done(tasks[0])?'Preference recorded':''):tasks.filter(done).length+' of '+tasks.length+(decisions?' difference judgments recorded':' preferences recorded')
   $('progress').innerHTML=tasks.map((t,i)=>'<button data-index="'+i+'" aria-label="Pair '+(i+1)+'" class="'+(done(t)?'done ':'')+(i===index?'current':'')+'"></button>').join('')
   $('back').disabled=index===0
   $('next').textContent=index===tasks.length-1?'Export answers ↓':'Next →'
@@ -164,7 +173,7 @@ function ballot(){
   $('ready').textContent=enabled?'Select an answer again to clear it.':'Play the theme, A and B in full to unlock the questions.'
   $('options').innerHTML=Object.entries(questions).map(([key,q])=>
     '<div class="option"><b>'+q+'</b><div class="buttons" role="group" aria-label="'+q+'">'+
-    Object.entries(labels).map(([value,title])=>'<button data-q="'+key+'" data-v="'+value+'" aria-pressed="'+(t.answers[key]===value)+'" '+(enabled?'':'disabled')+'>'+title+'</button>').join('')+'</div></div>').join('')
+    Object.entries(key==='difference'?detection:labels).map(([value,title])=>'<button data-q="'+key+'" data-v="'+value+'" aria-pressed="'+((key==='difference'?t.difference:t.answers[key])===value)+'" '+(enabled?'':'disabled')+'>'+title+'</button>').join('')+'</div></div>').join('')
   $('note').value=t.note
   progress()
 }
@@ -189,12 +198,13 @@ function display(){
   active=''
   const t=tasks[index]
   row=revealed?rows[+$('piece').value]:rows.find(r=>r.id===t.id)
-  sides=t.original_side==='A'?{A:'original',B:t.kind}:{B:'original',A:t.kind}
+  const other=t.kind==='same'?'original':t.kind
+  sides=t.original_side==='A'?{A:'original',B:other}:{B:'original',A:other}
   $('style').textContent=row.style+' · '+row.bpm+' BPM · '+row.meter
   const start=row.analysis.return.bar
   $('part').textContent=row.track+' · Return in bars '+start+'–'+(start+3)
   $('takes').innerHTML=(revealed?Object.keys(row.takes):['A','B']).map(k=>'<button data-take="'+k+'"></button>').join('')
-  $('now').textContent='Loudness matched · −23 LUFS'
+  $('now').textContent=decisions?'Same playback gain for this piece':'Loudness matched · −23 LUFS'
   $('status').textContent=''
   playState()
   position()
@@ -237,7 +247,7 @@ function analysis(){
   }
   const checks=Object.entries(row.takes).map(([key,t])=>{
     const r=t.analysis.return
-    return [names[key],t.changed_notes,r.attacks,r.internal_gaps,r.silent_q,r.gaps_with_other_attacks,t.residual_db??'—',t.checks+' / '+t.checks]
+    return [names[key],t.changed_notes,r.attacks,r.internal_gaps,r.silent_q,r.gaps_with_other_attacks,t.residual_db??'—',row.clips[key].lufs,t.checks+' / '+t.checks]
   })
   const overlap=x=>x.status!=='observed'?'Missing attacks':x.identical_starts?'Identical notes':x.common_attacks+' / '+x.union_attacks
   const all=study.rows.map(r=>[r.style+' · '+r.bpm,r.track+(r.track===r.return_track?'':' → '+r.return_track),
@@ -245,11 +255,18 @@ function analysis(){
     r.analysis.return.chord_attacks,r.analysis.track_changes.map(p=>p.track+' −'+p.removed+' / +'+p.added).join(' · ')||'—'])
   $('metrics').innerHTML='<section class="panel"><h2>One change at a time</h2><p class="legend">The theme starts in bar '+a.statement.bar+
     '. Each version includes one bar of lead-in. The selected passage begins '+row.lead_in_s.toFixed(2)+' seconds into each clip.</p>'+
-    table(['Version','Notes changed','Attacks','Gaps','Gap time (♩)','With backing attacks','Residual (dB)','Brief checks'],checks)+
-    '<p class="muted">Gaps are breaks between held notes on the focus track. Gap time is measured in quarter notes. A chord struck together counts as one attack. The backing column counts gaps in which another track starts a note. Residual compares the energy of the difference between waveforms with the original before loudness matching. It cannot tell us what listeners hear or prefer.</p></section>'+
+    table(['Version','Notes changed','Attacks','Gaps','Gap time (♩)','With backing attacks','Residual (dB)','LUFS','Brief checks'],checks)+
+    '<p class="muted">Gaps are breaks between held notes on the focus track. Gap time is measured in quarter notes. A chord struck together counts as one attack. The backing column counts gaps in which another track starts a note. Residual compares the energy of the difference between waveforms with the original before adjusting playback levels. It cannot tell us what listeners hear or prefer.</p></section>'+
     '<section class="panel"><h2>Original passages</h2><p class="legend">Each row compares two four-bar passages. Identical notes match in onset, pitch, duration and velocity. Fractions show shared attack positions out of all distinct positions across both passages. When melody and chords share a track, the comparison covers the whole track.</p>'+
     table(['Style · BPM','Focus track','Start bars','Focus overlap','Backing overlap','Chord attacks','Track changes'],all)+
     '<p class="muted">Track changes show notes removed and added. Changing a pitch or release time counts as one removal and one addition.</p></section>'
+  if(decisions){
+    const e=row.takes.gate.extension
+    const db=v=>v===null?'silent':v.toFixed(1)+' dB'
+    $('metrics').insertAdjacentHTML('beforeend','<section class="panel"><h2>What happened when the notes were held longer?</h2>'+
+      '<p class="legend">We extended '+e.notes.length+' notes and measured the added time on the isolated '+esc(row.track)+' track. The median level was <b>'+db(e.median_tail_db)+'</b> relative to the first 50 ms of each original attack. The median change in the waveform over the same intervals was <b>'+db(e.median_difference_db)+'</b> relative to those attacks.</p>'+
+      '<p class="muted">The tail includes any lingering sound on this track. A different instrument or sound bank can give the same MIDI a different result.</p></section>')
+  }
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
@@ -259,7 +276,7 @@ document.addEventListener('click',e=>{
   if(revealed)return
   if(d.index!==undefined){index=+d.index;display()}
   if(d.q){
-    const a=tasks[index].answers
+    const a=d.q==='difference'?tasks[index]:tasks[index].answers
     if(a[d.q]===d.v)delete a[d.q]
     else a[d.q]=d.v
     ballot()

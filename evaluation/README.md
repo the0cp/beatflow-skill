@@ -8,6 +8,11 @@ accessibility labels and export messages.
 
 ## Theme returns and preference
 
+To investigate a specific phrasing problem, start with the
+[local edit study](decisions.md). Run `python evaluation/returns.py decisions`
+to reproduce two original phrases and six edits per phrase. The guide covers
+the offline listening form, identical pairs and the two-bank rendering check.
+
 For one short listening task, try the [sax timing study](returns.md#sax-timing-study).
 Run `python evaluation/returns.py onset` to prepare the 116 BPM pair and
 the original Composition checkpoint under `outputs/onset`. Keep it separate
