@@ -31,8 +31,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "beatflow-skill" / "scripts"))
 
-from beatflow_core import Composition, render_composition
-from beatflow_core.composer import beat, midi
+from beatflow_core import Composition, render_composition, revise
 from beatflow_core.inspect_midi import midi_performance
 from beatflow_core.performance import Performance, Selection
 
@@ -156,57 +155,59 @@ def describe(perf: Performance, names: list[str], spec: Return) -> dict:
     }
 
 
-def revise(base: Composition, spec: Return, kind: Literal["pitch", "gate", "bass"]) -> Composition:
+def pilot_edit(base: Composition, spec: Return, kind: Literal["pitch", "gate", "bass"]) -> Composition:
     """These written edits address one pilot segment, in sixteenth-note offsets."""
-    score = base.model_copy(deep=True)
-    if len(score.sections) != 1 or len(score.timeline) != 1:
+    if len(base.sections) != 1 or len(base.timeline) != 1:
         raise ValueError("The pilot edits require one performed section")
     name = "Bass" if kind == "bass" else spec.return_focus or spec.focus
-    (owner,) = [t for t in score.tracks if t.name == name]
-    (part,) = [s for s in score.sections[0].segments if s.track_id == owner.id]
-    start = (spec.second - 1) * score.beats_per_bar_fraction
+    (owner,) = [t for t in base.tracks if t.name == name]
+    (part,) = [s for s in base.sections[0].segments if s.track_id == owner.id]
+    start = (spec.second - 1) * base.beats_per_bar_fraction
     changes = getattr(spec, kind)
     touched = Counter()
-    for event in part.events:
+    edits = []
+    for i, event in enumerate(part.events):
         offset = 4 * (part.start.fraction + event.onset.fraction - start)
         if offset not in changes:
             continue
-        if not 0 <= offset < WIDTH * score.beats_per_bar_fraction * 4 or event.type != "pitched":
+        if event.type != "pitched":
             raise ValueError(f"{spec.id}: invalid target at {offset}")
         touched[offset] += 1
-        if kind == "gate":
-            event.duration = beat(changes[offset], 4)
-        else:
-            event.target = midi(changes[offset])
+        change = {"duration": f"{changes[offset]}/4"} if kind == "gate" else {"pitch": changes[offset]}
+        edits.append({"segment": part.id, "event": i, **change})
     if touched.keys() != changes.keys() or (kind != "gate" and max(touched.values()) > 1):
         raise ValueError(f"{spec.id}: unresolved or ambiguous {kind} edit")
-    return score
+    return revise(base, Selection(track=owner.id, bars=(spec.second, spec.second + WIDTH - 1)), edits)
 
 
 def verify_edit(original: Performance, changed: Performance, track: str, bar: int, kind: str) -> int:
-    """Reject changes to timing, other parts, velocities, or events outside the test."""
+    """Verify the exported notes independently of the authoring operation."""
     start = (bar - 1) * original.meter.measure
     end = start + WIDTH * original.meter.measure
     if (original.meter, original.length, original.tracks) != (changed.meter, changed.length, changed.tracks):
         raise ValueError("Different score layout")
 
     def events(perf, mask):
-        result = Counter()
+        result = []
         for n in perf.notes:
-            edit = mask and n.source.track_id == track and start <= n.absolute_onset < end
-            result[
+            if n.source.track_id != track:
+                continue
+            edit = mask and start <= n.absolute_onset and n.absolute_end <= end
+            result.append(
                 (
-                    n.source.track_id,
                     n.source.channel,
-                    n.absolute_onset,
+                    None if edit and kind == "onset" else n.absolute_onset,
                     n.velocity,
-                    None if edit and kind != "gate" else n.pitch,
+                    None if edit and kind in ("pitch", "bass") else n.pitch,
                     None if edit and kind == "gate" else n.duration,
                 )
-            ] += 1
-        return result
+            )
+        return result if mask and kind == "onset" else Counter(result)
 
-    if events(original, True) != events(changed, True):
+    def backing(perf):
+        return [n for n in perf.notes if n.source.track_id != track]
+
+    if backing(original) != backing(changed) or events(original, True) != events(changed, True):
         raise ValueError(f"Unexpected changes outside {kind} edit")
     count = (events(original, False) - events(changed, False)).total()
     if count == 0:
@@ -214,7 +215,7 @@ def verify_edit(original: Performance, changed: Performance, track: str, bar: in
     return count
 
 
-def prepare(out: Path) -> None:
+def prepare(out: Path, *, onset: bool = False) -> None:
     suite = Suite.model_validate_json((HERE / "prompts.json").read_bytes())
     specs = TypeAdapter(list[Return]).validate_json((HERE / "returns.json").read_bytes())
     cases = {c.id: c for c in suite.cases}
@@ -223,7 +224,13 @@ def prepare(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     originals = out / "originals"
     originals.mkdir(exist_ok=True)
-    scores = {s.title: s for build in (house, trap, fusion, lofi) for s in map(build, range(3))}
+    if onset:
+        sax = fusion(0)
+        scores = {sax.title: sax}
+        specs = [s for s in specs if s.id == sax.title]
+        (out / "source.json").write_text(sax.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    else:
+        scores = {s.title: s for build in (house, trap, fusion, lofi) for s in map(build, range(3))}
     rows = []
     for spec in specs:
         case = cases[spec.id]
@@ -256,9 +263,13 @@ def prepare(out: Path) -> None:
         ]
         row["lead_in_s"] = round(sec, 4)
         row["statement_s"] = [round((spec.first - 1) * sec, 4), round((spec.first + WIDTH - 1) * sec, 4)]
-        for kind in ("original", *EDITS):
+        for kind in ("original", "onset") if onset else ("original", *EDITS):
             dest = out / f"{case.id}_{kind}.mid"
-            score = base if kind == "original" else revise(base, spec, kind)
+            if kind == "onset":
+                scope = Selection(track="sax", bars=(spec.second, spec.second + WIDTH - 1))
+                score = revise(base, scope, json.loads((HERE / "sax_onsets.json").read_bytes()))
+            else:
+                score = base if kind == "original" else pilot_edit(base, spec, kind)
             render_composition(score, dest)
             digest = sha256(dest.read_bytes()).hexdigest()
             if kind == "original" and digest != row["original_sha256"]:
@@ -408,10 +419,12 @@ def pack(out: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "pack"))
-    parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "returns")
+    parser.add_argument("action", choices=("prepare", "onset", "pack"))
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    if args.action == "prepare":
-        prepare(args.out)
+    onset = args.action == "onset"
+    directory = args.out or ROOT / "outputs" / ("onset" if onset else "returns")
+    if args.action != "pack":
+        prepare(directory, onset=onset)
     else:
-        pack(args.out)
+        pack(directory)

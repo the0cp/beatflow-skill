@@ -39,6 +39,10 @@ python "<skill-root>/scripts/run.py" compose song.py --midi song.mid --compositi
    section changes. Preserve the original when revising. Treat timing data as
    listening cues. Describe changes by bar and voice. Distinguish listening
    from score-only evidence.
+8. For a local change, inspect the original Composition with `--events`.
+   Choose the part and bounds, write a small edit list, then `revise` in a
+   fresh directory. Audition both clips through the next entrance. Keep the
+   original if it serves the phrase better. See [local edits](references/diagnostics.md#local-edits).
 
 ## Constraints
 
@@ -58,6 +62,7 @@ python "<skill-root>/scripts/run.py" compose song.py --midi song.mid --compositi
 - `compose SCRIPT --midi MIDI [--composition JSON] [--report JSON]`
 - `analyze COMPOSITION [--output REPORT]`
 - `compare COMPOSITION...|MIDI... [--revision] [--output REPORT]`
+- `revise COMPOSITION EDITS (--bars FIRST:LAST | --phrase ID) (--track ID | --voice ID) --out DIR [--context BARS]`
 - `inspect [MIDI|COMPOSITION] [--schema] [--output REPORT]`
 - `self-check`
 

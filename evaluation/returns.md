@@ -156,3 +156,45 @@ unchanged melody wins with a new bass part, try keeping the hook intact and
 varying the accompaniment on a fresh piece. When longer gates have little
 effect on the render, check the instrument and the attack pattern before
 making further duration edits. Keep these options available to the composer.
+
+## Sax timing study
+
+**Question.** When the sax comes back, does moving the breath later make
+the phrase flow better? This follow-up uses the same 116 BPM head and a
+separate study ID. There is one pair. No listener preferences are reported.
+
+The [edit list](sax_onsets.json) moves ten attacks in bars 18–21. The
+opening pickup continues from bar 17. The sax enters the next two bars on
+held notes and leaves a full beat for the rhythm section before the last
+response. The note into bar 22 stays in place. We compared the exported
+MIDI with the original and verified the pitch order, individual durations,
+velocities and other tracks. Both takes pass all ten brief checks.
+
+| Sax in bars 18–21 | Attacks | Bars entered on a held note | Internal gaps | Total gap (quarters) | Longest gap (quarters) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Original | 13 | 18, 21 | 3 | 5/4 | 1/2 |
+| Timing edit | 13 | 18, 19, 20, 21 | 2 | 5/4 | 1 |
+
+The pause moves even though total silence stays fixed. Moving attacks
+also changes which chords, drum hits and bass notes coincide with them.
+Either version may feel more connected. One pair cannot establish a
+general rule for syncopation or phrasing.
+
+```bash
+python evaluation/returns.py onset
+python skills/beatflow-skill/scripts/run.py revise outputs/onset/source.json evaluation/sax_onsets.json --track sax --bars 18:21 --out outputs/onset/edit
+python evaluation/render_returns.py /path/to/bank.sf2 --vlc /path/to/vlc --out outputs/onset
+python evaluation/returns.py pack --out outputs/onset
+```
+
+The first two commands require only the project dependencies. The second
+exports the full revised score and two MIDI previews. Its `revised.mid`
+reproduces `fusion_116_sax_piano_onset.mid` from the first command. The
+last two commands render the full performances, reuse the original backing
+and cut the listening excerpts. Open `outputs/onset/index.html` offline.
+Hear bars 2–5 as the reference, then bars 17–22 twice in randomized order.
+The selected passage starts 2.07 seconds into each clip. All three clips
+measured −23.0 LUFS with the bank above. Export before closing. To decode
+a real response, run `python evaluation/listening.py outputs/onset/study.json listener.json`.
+The A/B key is specific to the session. The standalone review page shows
+the labeled takes without assigning them to a past session.

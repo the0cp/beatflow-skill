@@ -8,6 +8,7 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import groupby, islice, pairwise
+from math import ceil
 from operator import attrgetter
 from typing import Any
 
@@ -29,6 +30,7 @@ class Selection:
     events: bool = False
     top: bool = False
     exclude: tuple[str, ...] = ()
+    phrase: str | None = None
 
     def matches(self, note: RealizedNote) -> bool:
         return (
@@ -49,14 +51,22 @@ class Performance:
     source: str
     tracks: tuple[str, ...]
     voices: tuple[str, ...] = ()
+    phrases: tuple[tuple[str, Fraction, Fraction], ...] = ()
 
     @classmethod
     def from_score(cls, song: Composition, score: RealizedScore) -> Performance:
-        bars = {s.id: s.length_bars for s in song.sections}
-        length = sum(bars[item.section_id] for item in song.timeline) * song.beats_per_bar_fraction
+        sections = {s.id: s for s in song.sections}
+        length = Fraction()
+        phrases = []
+        for play in song.timeline:
+            section = sections[play.section_id]
+            for phrase in section.phrases:
+                start = length + phrase.onset.fraction
+                phrases.append((f"{phrase.id}@{play.id}", start, start + phrase.duration.fraction))
+            length += section.length_bars * song.beats_per_bar_fraction
         notes = tuple(sorted(score.notes, key=lambda n: n.absolute_onset))
         return cls(song.title, notes, meter_profile(song.time_signature), length, "composition",
-                   tuple(t.id for t in song.tracks), tuple(v.id for v in song.voices))
+                   tuple(t.id for t in song.tracks), tuple(v.id for v in song.voices), tuple(phrases))
 
     def position(self, at: Fraction) -> dict[str, Any]:
         return {
@@ -78,7 +88,7 @@ class Performance:
         if self.source == "midi":
             event["channel"] = ref.channel
         else:
-            event.update(voice=ref.voice_id, occurrence=ref.occurrence_id,
+            event.update(voice=ref.voice_id, occurrence=ref.occurrence_id, event=ref.event_index,
                          segment=ref.segment_id, functions=note.functions)
         return event
 
@@ -163,10 +173,11 @@ class Performance:
         downbeats = set()
         held = set()
         attacks = []
+        first_boundary = ceil(start / measure) * measure
         for note in selected:
             at = note.absolute_onset
             bar = 1 + at // measure
-            boundary = max(bar * measure, start)
+            boundary = max(bar * measure, first_boundary)
             until = min(note.absolute_end, end)
             while boundary < until:
                 held.add(1 + boundary // measure)
@@ -189,7 +200,8 @@ class Performance:
             "held_into_bars": sorted(held),
             "other_tracks_on_downbeats": dict(Counter(track for at, track in others if at in downbeats)),
             "same_rhythm_as_previous_bar": [
-                bar for bar, pattern in patterns.items() if bar * measure <= end and pattern == patterns.get(bar - 1)
+                bar for bar, pattern in patterns.items()
+                if (bar - 2) * measure >= start and bar * measure <= end and pattern == patterns.get(bar - 1)
             ],
             "longest_onset_interval": None,
         }
@@ -208,22 +220,35 @@ class Performance:
             }
         return result
 
-    def select(self, selection: Selection) -> tuple[dict[str, Any], list[RealizedNote]]:
-        if self.source == "midi" and (selection.voice or selection.function):
-            raise ValueError("MIDI has no declared voices or functions. Select a track and pitch range.")
+    def bounds(self, selection: Selection) -> tuple[Fraction, Fraction]:
+        if self.source == "midi" and (selection.voice or selection.function or selection.phrase):
+            raise ValueError("MIDI has no declared voices, functions or phrases. Select a track and bars.")
         if selection.track is not None and selection.track not in self.tracks:
             raise ValueError(f"Unknown track '{selection.track}' in {self.name}.")
         if selection.voice is not None and selection.voice not in self.voices:
             raise ValueError(f"Unknown voice '{selection.voice}' in {self.name}.")
+        if selection.phrase is not None:
+            if selection.bars:
+                raise ValueError("Choose bars or a phrase.")
+            matches = [(a, b) for key, a, b in self.phrases if selection.phrase in (key, key.split("@")[0])]
+            if len(matches) != 1:
+                raise ValueError(f"Unknown or repeated phrase '{selection.phrase}'. Use phrase_id@occurrence_id.")
+            return matches[0]
+        if selection.bars:
+            first, last = selection.bars
+            if not 1 <= first <= last:
+                raise ValueError("Expected ordered, one-based bar numbers.")
+            return (first - 1) * self.meter.measure, last * self.meter.measure
+        return Fraction(), self.length
+
+    def select(self, selection: Selection) -> tuple[dict[str, Any], list[RealizedNote]]:
+        start, end = self.bounds(selection)
+        end = min(end, self.length)
         if selection.exclude:
             missing = set(selection.exclude).difference(n.source.path for n in self.notes)
             if missing:
                 raise ValueError(f"Unknown event paths in {self.name}: {sorted(missing)}")
         measure = self.meter.measure
-        start, end = Fraction(0), self.length
-        if selection.bars:
-            first, last = selection.bars
-            start, end = (first - 1) * measure, min(last * measure, self.length)
         line = [n for n in self.notes if selection.matches(n)]
         if selection.top:
             line = [max(group, key=lambda n: n.pitch) for _, group in groupby(line, lambda n: n.absolute_onset)]
@@ -256,7 +281,11 @@ class Performance:
         if self.source == "midi":
             summary["limits"] = "Selected keys only. Voice, phrase boundaries and replies are hypotheses. Pedal excluded."
         if selection.events:
-            summary["events"] = [self.event(note) for note in selected]
+            summary["events"] = [
+                {**self.event(n), "offset_q": str(n.absolute_onset - start),
+                 "contained": start <= n.absolute_onset and n.absolute_end <= end}
+                for n in selected
+            ]
         return summary, selected
 
 
@@ -271,6 +300,12 @@ def mark_repeated_landing(current: dict, previous: dict | None) -> None:
         )
 
 
+def note_key(note: RealizedNote) -> tuple:
+    ref = note.source
+    part = ref.channel if ref.channel is not None else ref.voice_id
+    return note.absolute_onset, ref.track_id, part, note.pitch, note.duration, note.velocity
+
+
 def compare_performances(items: list[Performance], selection: Selection) -> dict[str, Any]:
     """Compare exact note multisets. Keep source identities out of the equality key."""
     if len(items) < 2:
@@ -282,9 +317,7 @@ def compare_performances(items: list[Performance], selection: Selection) -> dict
         counts = Counter()
         sources = {}
         for note in selected:
-            ref = note.source
-            part = ref.channel if item.source == "midi" else ref.voice_id
-            key = (note.absolute_onset, ref.track_id, part, note.pitch, note.duration, note.velocity)
+            key = note_key(note)
             counts[key] += 1
             sources[key] = note
         counters.append(counts)

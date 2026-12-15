@@ -12,7 +12,7 @@ from uuid import uuid4
 from beatflow_core.inspect_midi import midi_performance
 
 from evaluation.listening import Ballot, preferences
-from evaluation.returns import HERE, Return, describe, pack, verify_edit
+from evaluation.returns import HERE, Return, describe, pack, prepare, verify_edit
 
 
 class ReturnStudyTests(unittest.TestCase):
@@ -48,7 +48,13 @@ class ReturnStudyTests(unittest.TestCase):
             sha256(b"".join(p.read_bytes() for p in originals)).hexdigest(),
             "905e308a53124c710e832fd9a8f54558211384935c587b08ba8c2e55942207cd",
         )
-        self.assertEqual(len(list(self.out.glob("*.mid"))), 20)
+        takes = sorted(self.out.glob("*.mid"))
+        self.assertEqual(len(takes), 20)
+        # Four takes per piece from the pilot before adoption of the revision engine.
+        self.assertEqual(
+            sha256(b"".join(p.read_bytes() for p in takes)).hexdigest(),
+            "bbd17711f64d61892c47ecefd80921a6ac9d28c321685c5c5fbb39808b33a134",
+        )
         edited = [row for row in self.rows if row["takes"]]
         self.assertEqual(len(edited), 5)
         for row in edited:
@@ -86,6 +92,34 @@ class ReturnStudyTests(unittest.TestCase):
         self.assertEqual(
             by_id["lofi_84_nylon_coda"]["track_changes"], [{"track": "Guitar", "removed": 3, "added": 2}]
         )
+
+    def test_onset_pair_preserves_notes_touch_and_backing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            prepare(folder, onset=True)
+            row, = json.loads((folder / "analysis.json").read_bytes())
+            name = "fusion_116_sax_piano"
+            first = folder / f"{name}_original.mid"
+            self.assertEqual(first.read_bytes(), (self.out / first.name).read_bytes())
+            self.assertEqual(set(row["takes"]), {"original", "onset"})
+            take = row["takes"]["onset"]
+            self.assertEqual(take["changed_notes"], 10)
+            self.assertEqual(take["analysis"]["return"]["silent_q"], "5/4")
+            self.assertEqual(take["analysis"]["return"]["held_into_bars"], [18, 19, 20, 21])
+            old, new = midi_performance(first), midi_performance(folder / f"{name}_onset.mid")
+            for track in ("1", "2", "3", "4"):
+                a, b = [[n for n in p.notes if n.source.track_id == track] for p in (old, new)]
+                if track != "1":
+                    self.assertEqual(a, b)
+                    continue
+                self.assertEqual([(n.pitch, n.velocity, n.duration) for n in a],
+                                 [(n.pitch, n.velocity, n.duration) for n in b])
+                self.assertEqual([n for n in a if n.absolute_onset < 68 or n.absolute_end > 84],
+                                 [n for n in b if n.absolute_onset < 68 or n.absolute_end > 84])
+            for kind in ("gate", "pitch", "bass"):
+                other = midi_performance(self.out / f"{name}_{kind}.mid")
+                with self.assertRaisesRegex(ValueError, "Unexpected changes"):
+                    verify_edit(old, other, "1", 18, "onset")
 
     def test_rejects_another_part_wrong_edit_or_wrong_window(self):
         name = "fusion_108_guitar_trio"

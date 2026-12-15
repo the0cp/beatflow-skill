@@ -31,6 +31,24 @@ def _active_harmony(section, onset: Fraction):
     )
 
 
+def id_collections(composition: Composition) -> dict[str, list]:
+    return {
+        "tracks": composition.tracks,
+        "voices": composition.voices,
+        "sections": composition.sections,
+        "timeline": composition.timeline,
+        "interactions": composition.interactions,
+        "counterpoint": composition.counterpoint,
+        "themes": composition.themes,
+        "thematic_relations": composition.thematic_relations,
+        "segments": [s for section in composition.sections for s in section.segments],
+        "phrases": [p for section in composition.sections for p in section.phrases],
+        "phrase_stages": [s for section in composition.sections for s in section.phrase_stages],
+        "arrivals": [a for section in composition.sections for a in section.arrivals],
+        "silences": [s for section in composition.sections for s in section.silences],
+    }
+
+
 def validate_composition(composition: Composition) -> ValidationReport:
     """Validate only invariants needed for safe, deterministic realization."""
 
@@ -63,21 +81,7 @@ def validate_composition(composition: Composition) -> ValidationReport:
         for section in composition.sections
     }
 
-    collections = {
-        "tracks": composition.tracks,
-        "voices": composition.voices,
-        "sections": composition.sections,
-        "timeline": composition.timeline,
-        "interactions": composition.interactions,
-        "counterpoint": composition.counterpoint,
-        "themes": composition.themes,
-        "thematic_relations": composition.thematic_relations,
-        "segments": [s for section in composition.sections for s in section.segments],
-        "phrases": [p for section in composition.sections for p in section.phrases],
-        "phrase_stages": [s for section in composition.sections for s in section.phrase_stages],
-        "arrivals": [a for section in composition.sections for a in section.arrivals],
-        "silences": [s for section in composition.sections for s in section.silences],
-    }
+    collections = id_collections(composition)
     all_ids: list[str] = []
     for name, items in collections.items():
         ids = [item.id for item in items]

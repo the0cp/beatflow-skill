@@ -85,7 +85,7 @@ def aggregate(report: dict, forms: list[Form]) -> dict:
 class Trial(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
-    kind: Literal["gate", "pitch", "bass"]
+    kind: Literal["gate", "pitch", "bass", "onset"]
     original_side: Literal["A", "B"]
     played: list[Literal["statement", "A", "B"]]
     answers: dict[Literal["preference", "continuity", "development"], Literal["A", "B", "tie", "unclear"]]

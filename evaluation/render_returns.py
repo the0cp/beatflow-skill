@@ -20,7 +20,7 @@ def render(out: Path, sf: Path, vlc: str) -> None:
             continue
         name = row["id"]
         groups = [row["track"], "Bass", "bed"]
-        for kind in ("original", "pitch", "gate", "bass"):
+        for kind in row["takes"]:
             source_midi = out / f"{name}_{kind}.mid"
             if sha256(source_midi.read_bytes()).hexdigest() != row["takes"][kind]["midi_sha256"]:
                 raise ValueError(f"Unexpected source MIDI: {source_midi}")

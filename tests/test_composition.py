@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from beatflow_core.cli import build_parser
-from beatflow_core.composer import SongBuilder, beat, chord, midi
+from beatflow_core.composer import SongBuilder, beat, chord
 from beatflow_core.composition_compiler import realize_composition
 from beatflow_core.composition_diagnostics import compare_compositions, diagnose_composition
 from beatflow_core.composition_models import Composition
@@ -162,10 +162,10 @@ class BeatFlowCompositionTests(unittest.TestCase):
         self.assertEqual(len(comparison["dimensions"]), 6)
         self.assertLess(comparison["pairs"][0]["similarity"], 1.0)
 
-    def test_cli_exposes_only_five_commands(self) -> None:
+    def test_cli_exposes_the_documented_commands(self) -> None:
         parser = build_parser()
         choices = next(action.choices for action in parser._actions if action.choices)
-        self.assertEqual(set(choices), {"compose", "analyze", "compare", "inspect", "self-check"})
+        self.assertEqual(set(choices), {"compose", "analyze", "compare", "inspect", "revise", "self-check"})
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Five-command BeatFlow CLI."""
+"""BeatFlow CLI."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from typing import Any, get_args
 from pydantic import ValidationError
 
 from . import __version__
-from .composition_compiler import realize_composition
+from .composition_compiler import CompositionCompileError, realize_composition
 from .composition_diagnostics import compare_compositions, compare_revisions, diagnose_composition
 from .composition_models import Composition, MusicalFunction
 from .composition_validation import validate_composition
 from .inspect_midi import inspect_midi, midi_performance
 from .performance import Performance, Selection, compare_performances
-from .renderer import render_composition
+from .renderer import render_composition, render_excerpt
 
 
 def _atomic_text(destination: Path, text: str) -> None:
@@ -59,6 +59,8 @@ def _load_script(path: str | Path) -> Composition:
 
 
 def _error(error: Exception, source: str | None = None) -> dict[str, Any]:
+    if isinstance(error, CompositionCompileError) and error.report is not None:
+        return {"ok": False, "source": source, "errors": [i.model_dump(mode="json") for i in error.report.issues]}
     if isinstance(error, ValidationError):
         return {
             "ok": False,
@@ -145,15 +147,59 @@ def _selection(args: argparse.Namespace) -> Selection:
                 return first, last
         raise ValueError(f"Expected {label} as FIRST:LAST within {low}..{high}.")
 
+    scope = {
+        "bars": bounds(args.bars, "--bars", 1, 1_000_000), "phrase": args.phrase,
+        "track": args.track, "voice": args.voice,
+    }
+    if args.command == "revise":
+        return Selection(**scope)
     if args.function_name and args.function_name not in get_args(MusicalFunction):
         raise ValueError(f"Unknown musical function '{args.function_name}'.")
     return Selection(
-        bars=bounds(args.bars, "--bars", 1, 1_000_000),
-        track=args.track, voice=args.voice, function=args.function_name,
+        **scope, function=args.function_name,
         pitch_range=bounds(args.pitch_range, "--pitch-range", 0, 127),
         window_bars=args.window_bars, events=args.events,
         top=args.top, exclude=tuple(args.exclude_event),
     )
+
+
+def command_revise(args: argparse.Namespace) -> int:
+    from .revision import apply_revision
+
+    try:
+        if args.context < 0:
+            raise ValueError("--context must be non-negative.")
+        out = args.out.expanduser().resolve()
+        inputs = {Path(path).expanduser().resolve() for path in (args.source, args.edits)}
+        files = ("revised.json", "revised.mid", "before.clip.mid", "after.clip.mid", "revision.json")
+        if inputs.intersection((out / name).resolve() for name in files):
+            raise ValueError("Use a separate --out directory to preserve the inputs.")
+        selection = _selection(args)
+        base = _load_composition(args.source)
+        edits = json.loads(Path(args.edits).expanduser().read_bytes())
+        result, old_score, new_score, protected = apply_revision(base, selection, edits)
+        before = Performance.from_score(base, old_score)
+        after = Performance.from_score(result, new_score)
+        start, end = before.bounds(selection)
+        extra = args.context * before.meter.measure
+        left, right = max(0, start - extra), min(before.length, end + extra)
+        comparison = compare_performances([before, after], selection)
+        pair = comparison["pairs"][0]
+        summary = {
+            "ok": True, "out": str(out), "protected_notes": protected, "protected_notes_changed": 0,
+            "removed": pair["removed"]["count"], "added": pair["added"]["count"],
+            "selection_q": [str(start), str(end)], "excerpt_q": [str(left), str(right)],
+        }
+        _atomic_text(out / "revised.json", result.model_dump_json(indent=2) + "\n")
+        render_composition(result, out / "revised.mid", score=new_score)
+        render_excerpt(base, old_score, out / "before.clip.mid", left, right)
+        render_excerpt(result, new_score, out / "after.clip.mid", left, right)
+        _write_json({**summary, "edits": edits, "performance": comparison}, out / "revision.json")
+        _write_json(summary)
+        return 0
+    except (OSError, ValueError, ValidationError) as error:
+        _write_json(_error(error, args.source))
+        return 2
 
 
 def command_compare(args: argparse.Namespace) -> int:
@@ -324,11 +370,20 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--output")
     inspect.set_defaults(function=command_inspect)
 
-    for command in (inspect, compare):
+    revise = commands.add_parser("revise", help="Apply local edits to a copy and export both context clips.")
+    revise.add_argument("source", help="Original Composition JSON.")
+    revise.add_argument("edits", help="JSON array of event edits.")
+    revise.add_argument("--out", required=True, type=Path, help="Directory for the revision and MIDI previews.")
+    revise.add_argument("--context", type=int, default=1, help="Extra bars on each side of the selection.")
+    revise.set_defaults(function=command_revise)
+
+    for command in (inspect, compare, revise):
         command.add_argument("--bars", metavar="FIRST:LAST", help="Inclusive bar numbers, starting at 1.")
-        command.add_argument("--window-bars", type=int, help="Group the selection into listening windows.")
+        command.add_argument("--phrase", help="Declared phrase ID, qualified with @occurrence_id for repeats.")
         command.add_argument("--track", help="Composition track ID or zero-based MIDI track number.")
         command.add_argument("--voice", help="Composition voice ID.")
+    for command in (inspect, compare):
+        command.add_argument("--window-bars", type=int, help="Group the selection into listening windows.")
         command.add_argument("--function", dest="function_name", help="Composition function, e.g. foreground.")
         command.add_argument("--pitch-range", metavar="LOW:HIGH", help="Inclusive MIDI key range.")
         command.add_argument("--events", action="store_true", help="Include selected notes, including held entries.")

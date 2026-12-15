@@ -8,6 +8,11 @@ accessibility labels and export messages.
 
 ## Theme returns and preference
 
+For one short listening task, try the [sax timing study](returns.md#sax-timing-study).
+Run `python evaluation/returns.py onset` to prepare the 116 BPM pair and
+the original Composition checkpoint under `outputs/onset`. Keep it separate
+from the earlier 15 comparisons.
+
 The [return study](returns.md) revisits the 12 original scores and measures
 changes in the focus track and backing separately. It also includes 15
 paired listening trials across five pieces, with matched audio levels and

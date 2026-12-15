@@ -55,3 +55,10 @@ Isolate one change. Hold the backing, sound, level and following entrance
 fixed. Shuffle the takes. Allow ties and the original. Recheck on another
 song before generalizing. Label score-only observations when playback is
 unavailable.
+
+For a stop-start line, try moving a group of attacks across the bar line
+while keeping the pitches, lengths and touch. Where does the displaced
+space belong? Check the pickup, the harmony under the new accent and the
+next reply. If the rhythm already speaks, try a change of touch, a more
+distinct arrival, or a bass answer under the unchanged hook. Compare each
+idea against the same source. Leave a deliberate breath or repetition alone.

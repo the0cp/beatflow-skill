@@ -49,6 +49,7 @@ inspect song.mid
 inspect song.mid --bars 9:24 --track 1 --pitch-range 72:127 --window-bars 4 --events
 inspect song.mid --track 1 --top --exclude-event "tracks[1][17]" --events
 inspect song.json --voice right --bars 5:8
+inspect song.json --voice right --phrase reply@return --events
 compare a.mid b.mid c.mid --track 1 --bars 1:4 --pitch-range 72:127
 compare a.json b.json --function foreground --bars 5:8 --revision
 ```
@@ -85,3 +86,53 @@ shows up to 16 changes. Use smaller windows of bars or `--events` for detail.
 Unfiltered JSON differences include all parts, with foreground as the default
 listening focus when present. Tempo, program and controller changes are outside
 the note comparison. Similarity is descriptive. No candidate gets a taste score.
+
+## Local edits
+
+Use a Composition JSON checkpoint. `--bars` selects inclusive played bars.
+`--phrase` selects the exact declared time span. For a repeat, use
+`phrase_id@occurrence_id`. Choose `--track`, `--voice` or both to limit the
+part. The phrase supplies time, even when other parts share its functions.
+
+```text
+inspect song.json --track sax --bars 18:21 --events
+revise song.json edits.json --track sax --bars 18:21 --out take-1
+compare song.json take-1/revised.json --revision --track sax --bars 18:21
+```
+
+Each edit uses the original `segment` and zero-based `event` from inspection.
+Add `occurrence` if more than one play matches. A chord is one event. Only
+use events with `contained: true`. Read `offset_q` from the selected start.
+A negative offset is a pickup already sounding when the window opens.
+
+```json
+[
+  {"segment": "line_sax", "event": 33, "onset": 1},
+  {"segment": "line_sax", "event": 34, "onset": "7/4", "duration": "3/4"}
+]
+```
+
+- `onset` is relative to the selection. Use integer or fraction strings in
+  quarter notes. `duration` and `pitch` set written values before play
+  treatments. A pitch number replaces a pitched target with an absolute
+  MIDI key, or changes a drum key. Set `accent` (0–1) for pitched events
+  and chords, `velocity` (1–127) for drums. Pair a written `articulation`
+  label such as `tenuto` with an explicit `duration` to set the release.
+- Updates keep unspecified fields. `"op": "insert"` copies the original event
+  as a template at a required new onset. `"op": "remove"` deletes the event.
+  Keep at least one event per segment. Reread the new JSON before a further
+  revision because event indices and variant IDs can change.
+- A changed note must fit inside the segment and the performed selection.
+  BeatFlow checks all protected notes after realization, including held
+  entries, notes crossing the exit, other voices and repeats. A relative
+  pitch or voicing can change another note. Inspect the reported boundary
+  and anchor dependent pitches in the source if that happens.
+
+`revision.json` records the edits, protected count and local differences.
+`revised.json` and `revised.mid` contain the full piece. `before.clip.mid`
+and `after.clip.mid` include the band and one extra bar on either side
+where available. Set `--context 0` for the selection alone. Listening copies
+reattack notes held at the clip start and truncate notes at the clip end.
+BeatFlow rejects new overlapping MIDI keys and checks expression and
+modulation during protected notes on `sustained` tracks. For timbre and
+decay, listen to the full renders. Effects and sample tails can cross a cut.

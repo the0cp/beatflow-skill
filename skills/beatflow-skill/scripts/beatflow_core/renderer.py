@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 from pathlib import Path
 
 from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
@@ -45,7 +46,7 @@ class MaterializedNote:
     velocity: int
 
 
-def _assign_channels(composition: Composition) -> dict[str, int]:
+def assign_channels(composition: Composition) -> dict[str, int]:
     reserved = {
         track.channel
         for track in composition.tracks
@@ -71,7 +72,7 @@ def materialize_notes(
 ) -> list[MaterializedNote]:
     score = score or realize_composition(composition)
     tracks = {track.id: track for track in composition.tracks}
-    channels = _assign_channels(composition)
+    channels = assign_channels(composition)
     result: list[MaterializedNote] = []
     for note in score.notes:
         track = tracks[note.source.track_id]
@@ -86,6 +87,14 @@ def materialize_notes(
             )
         )
     return result
+
+
+def sustained_controls(start: int, end: int, velocity: int, ppq: int):
+    """Channel-wide expression and modulation in MIDI ticks."""
+    yield start, 11, max(32, min(127, round(44 + 0.62 * velocity)))
+    if end - start >= ppq:
+        yield start + (end - start) // 2, 1, 10
+        yield end, 1, 0
 
 
 def _events_to_track(
@@ -134,48 +143,9 @@ def _events_to_track(
             ),
         ]
         if performance == "sustained" and not percussion:
-            expression = max(32, min(127, round(44 + 0.62 * note.velocity)))
-            events.append(
-                (
-                    start,
-                    1,
-                    11,
-                    Message(
-                        "control_change",
-                        channel=channel,
-                        control=11,
-                        value=expression,
-                        time=0,
-                    ),
-                )
-            )
-            if end - start >= ppq:
-                events += [
-                    (
-                        start + (end - start) // 2,
-                        1,
-                        1,
-                        Message(
-                            "control_change",
-                            channel=channel,
-                            control=1,
-                            value=10,
-                            time=0,
-                        ),
-                    ),
-                    (
-                        end,
-                        1,
-                        1,
-                        Message(
-                            "control_change",
-                            channel=channel,
-                            control=1,
-                            value=0,
-                            time=0,
-                        ),
-                    ),
-                ]
+            for tick, cc, value in sustained_controls(start, end, note.velocity, ppq):
+                message = Message("control_change", channel=channel, control=cc, value=value)
+                events.append((tick, 1, cc, message))
 
     previous = 0
     for tick, _, _, message in sorted(events, key=lambda item: item[:3]):
@@ -186,7 +156,7 @@ def _events_to_track(
     return track
 
 
-def _conductor_track(composition: Composition) -> MidiTrack:
+def _conductor_track(composition: Composition, clip_ticks: int | None = None) -> MidiTrack:
     track = MidiTrack()
     track.append(MetaMessage("track_name", name="BeatFlow Conductor", time=0))
     track.append(MetaMessage("set_tempo", tempo=bpm2tempo(composition.bpm), time=0))
@@ -216,6 +186,11 @@ def _conductor_track(composition: Composition) -> MidiTrack:
             )
         )
 
+    if clip_ticks is not None:
+        track.append(MetaMessage("marker", text="END", time=clip_ticks))
+        track.append(MetaMessage("end_of_track", time=0))
+        return track
+
     sections = {section.id: section for section in composition.sections}
     previous = 0
     beat = 0.0
@@ -239,26 +214,19 @@ def _conductor_track(composition: Composition) -> MidiTrack:
     return track
 
 
-def render_composition(
-    composition: Composition,
-    output: str | Path,
-    *,
-    score: RealizedScore | None = None,
-) -> RenderSummary:
-    """Validate, realize, and atomically save a type-1 MIDI file."""
-
-    score = score or realize_composition(composition)
-    notes = materialize_notes(composition, score)
+def _save_midi(
+    composition: Composition, output: str | Path, notes: list[MaterializedNote], clip_ticks: int | None = None
+) -> Path:
     destination = Path(output).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
 
     midi = MidiFile(type=1, ticks_per_beat=composition.ppq)
-    midi.tracks.append(_conductor_track(composition))
+    midi.tracks.append(_conductor_track(composition, clip_ticks))
     by_track: defaultdict[str, list[MaterializedNote]] = defaultdict(list)
     for note in notes:
         by_track[note.track_id].append(note)
-    channels = _assign_channels(composition)
+    channels = assign_channels(composition)
     for track in composition.tracks:
         midi.tracks.append(
             _events_to_track(
@@ -273,13 +241,40 @@ def render_composition(
         )
     midi.save(temporary)
     temporary.replace(destination)
+    return destination
+
+
+def render_excerpt(
+    composition: Composition, score: RealizedScore, output: Path, start: Fraction, end: Fraction
+) -> None:
+    """Re-attack held entries, trim tails and preserve silent bars in a listening copy."""
+    left, right = float(start), float(end)
+    notes = []
+    for note in materialize_notes(composition, score):
+        onset, release = max(left, note.start), min(right, note.start + note.duration)
+        if round(release * composition.ppq) > round(onset * composition.ppq):
+            notes.append(replace(note, start=onset - left, duration=release - onset))
+    _save_midi(composition, output, notes, round((end - start) * composition.ppq))
+
+
+def render_composition(
+    composition: Composition,
+    output: str | Path,
+    *,
+    score: RealizedScore | None = None,
+) -> RenderSummary:
+    """Validate, realize, and atomically save a type-1 MIDI file."""
+
+    score = score or realize_composition(composition)
+    notes = materialize_notes(composition, score)
+    destination = _save_midi(composition, output, notes)
 
     sections = {section.id: section for section in composition.sections}
     bars = sum(sections[item.section_id].length_bars for item in composition.timeline)
     beats = bars * composition.beats_per_bar
     return RenderSummary(
         output=str(destination),
-        midi_tracks=len(midi.tracks),
+        midi_tracks=1 + len(composition.tracks),
         notes=len(notes),
         bars=bars,
         beats=beats,

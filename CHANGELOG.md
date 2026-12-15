@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- `revise` applies an edit list to a copy of a Composition. It checks the
+  performed notes outside the requested part and time range and exports
+  before and after MIDI excerpts with context.
+- `inspect`, `compare` and `revise` accept a declared phrase ID, optionally
+  qualified by its playback occurrence. Event listings include original
+  indices, offsets from the selection and boundary information.
+- The [sax timing study](evaluation/returns.md#sax-timing-study) isolates
+  attack placement in a four-bar return. The earlier listening set now
+  uses the same revision engine and retains its original MIDI files.
+
 ## 3.1.0 — 2026-12-12
 
 ### Added

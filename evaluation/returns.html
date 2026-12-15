@@ -38,7 +38,7 @@ button.main,button[aria-pressed=true]{background:var(--deep);border-color:var(--
 textarea{background:#fcfcf8;border:1px solid var(--line);border-radius:8px;width:100%;padding:9px;resize:vertical;min-height:55px}
 .questions{padding-top:6px}
 .note{margin:15px 0 5px}
-.grid{display:grid;grid-template-columns:repeat(15,minmax(8px,1fr));gap:5px;flex:1;min-width:160px;max-width:320px}
+.grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(8px,1fr);gap:5px;flex:1;min-width:160px;max-width:320px}
 .grid button{padding:0;border:0;background:#d3e0d5;height:8px}
 .grid button.done{background:#538f76}
 .grid button.current{background:#183c34;outline:2px solid #a0b7a7;outline-offset:2px}
@@ -67,7 +67,7 @@ tr:last-child td{border:none}
 </style>
 <main>
 <header>
-  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M3 11v6M10 4v20M17 8v12M24 12v4"/></svg>BeatFlow <span class="tag">/ 02</span></div>
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M3 11v6M10 4v20M17 8v12M24 12v4"/></svg>BeatFlow <span class="tag" id="edition">/ 02</span></div>
   <nav><button id="export">Export answers</button><button id="reveal">Review edits</button></nav>
 </header>
 <div id="confirm" class="warning" hidden>
@@ -77,12 +77,13 @@ tr:last-child td{border:none}
 </div>
 <div id="blind">
   <div class="row title"><div><h1>Which version do you prefer when the theme returns?</h1></div></div>
-  <p>Listen to the theme, then A and B. Both clips start one bar before the theme returns. The full set takes about seven minutes to play. You can replay clips, skip a pair or export your answers at any time.</p>
+  <p>Listen to the theme, then A and B. Both clips start one bar before the theme returns. <span id="instructions">The full set takes about seven minutes to play. You can replay clips, skip a pair or export your answers at any time.</span></p>
   <div class="row" style="margin:17px 0"><b id="number"></b><div class="grid" id="progress"></div><small id="count"></small></div>
 </div>
 <div id="review" hidden>
   <div class="row title"><h1>How the theme returns</h1><select id="piece" aria-label="Choose a piece"></select></div>
-  <p>We compared two four-bar passages in each of 12 pieces. Five repeated the passage exactly. Each of those has three edits to explore. The tables show MIDI and audio measurements. Listener responses are kept separate.</p>
+  <p id="method">We compared two four-bar passages in each of 12 pieces. Five repeated the passage exactly. Each of those has three edits to explore. The tables show MIDI and audio measurements. Listener responses are kept separate.</p>
+  <p id="key" class="legend"></p>
 </div>
 <section class="deck">
   <div class="row"><div><div class="tag" id="style"></div><h2 id="part"></h2></div><button data-take="statement">▶ Theme</button></div>
@@ -107,7 +108,7 @@ tr:last-child td{border:none}
 const $ = id => document.getElementById(id)
 const study = JSON.parse($('study').textContent)
 const rows = study.rows.filter(row=>row.clips)
-const names = {original:'Original',pitch:'Lead pitch',gate:'Longer lead notes',bass:'Bass pitch',statement:'Theme'}
+const names = {original:'Original',pitch:'Lead pitch',gate:'Longer lead notes',bass:'Bass pitch',statement:'Theme',onset:'New timing'}
 const questions = {preference:'Which version would you keep listening to?',continuity:'Which melody flows more naturally?',development:'Which version keeps the theme recognizable while adding something new?'}
 const labels = {A:'A',B:'B',tie:'Tie',unclear:'Unsure'}
 function shuffle(values){
@@ -120,14 +121,21 @@ function shuffle(values){
 }
 const order=shuffle(rows)
 const tasks=[]
-const edits=order.map(()=>shuffle(['gate','bass','pitch']))
-for(let block=0;block<3;block++){
+const edits=order.map(row=>shuffle(Object.keys(row.takes).filter(k=>k!=='original')))
+for(let block=0;block<edits[0].length;block++){
   const batch=shuffle(order)
   if(tasks.length && tasks.at(-1).id===batch[0].id)batch.push(batch.shift())
   for(const row of batch){
     const kind=edits[order.indexOf(row)][block]
     tasks.push({id:row.id,kind,original_side:Math.random()<.5?'A':'B',played:[],answers:{},note:''})
   }
+}
+const single=tasks.length===1
+if(single){
+  $('edition').textContent='/ 03'
+  $('instructions').textContent='One pair · about 33 seconds of music. Replay as needed, then export your answers before reviewing the edit.'
+  $('method').textContent='Only the timing of ten sax attacks changes. The pitch sequence, individual durations, velocities and backing stay the same. Listen for how the line crosses into bars 19 and 20, then leaves room for the last response.'
+  for(const id of ['back','progress','piece'])$(id).hidden=true
 }
 const session=crypto.randomUUID()
 const player=new Audio()
@@ -145,7 +153,7 @@ function exportForm(){
 function progress(){
   const done=t=>t.answers.preference!==undefined
   $('number').textContent='Pair '+(index+1)+' of '+tasks.length
-  $('count').textContent=tasks.filter(done).length+' of '+tasks.length+' preferences recorded'
+  $('count').textContent=single?(done(tasks[0])?'Preference recorded':''):tasks.filter(done).length+' of '+tasks.length+' preferences recorded'
   $('progress').innerHTML=tasks.map((t,i)=>'<button data-index="'+i+'" aria-label="Pair '+(i+1)+'" class="'+(done(t)?'done ':'')+(i===index?'current':'')+'"></button>').join('')
   $('back').disabled=index===0
   $('next').textContent=index===tasks.length-1?'Export answers ↓':'Next →'
@@ -220,6 +228,13 @@ function table(headers,data){
 }
 function analysis(){
   const a=row.analysis
+  if(location.hash!=='#results'){
+    $('key').textContent=tasks.flatMap((trial,i)=>{
+      if(trial.id!==row.id)return []
+      const sides=trial.original_side==='A'?['Original',names[trial.kind]]:[names[trial.kind],'Original']
+      return ['Pair '+(i+1)+' · A = '+sides[0]+' · B = '+sides[1]]
+    }).join('  /  ')
+  }
   const checks=Object.entries(row.takes).map(([key,t])=>{
     const r=t.analysis.return
     return [names[key],t.changed_notes,r.attacks,r.internal_gaps,r.silent_q,r.gaps_with_other_attacks,t.residual_db??'—',t.checks+' / '+t.checks]
@@ -229,10 +244,10 @@ function analysis(){
     r.analysis.statement.bar+' → '+r.analysis.return.bar,overlap(r.analysis.focus),overlap(r.analysis.backing),
     r.analysis.return.chord_attacks,r.analysis.track_changes.map(p=>p.track+' −'+p.removed+' / +'+p.added).join(' · ')||'—'])
   $('metrics').innerHTML='<section class="panel"><h2>One change at a time</h2><p class="legend">The theme starts in bar '+a.statement.bar+
-    '. All four versions include one bar of lead-in. The edited passage begins '+row.lead_in_s.toFixed(2)+' seconds into each clip.</p>'+
+    '. Each version includes one bar of lead-in. The selected passage begins '+row.lead_in_s.toFixed(2)+' seconds into each clip.</p>'+
     table(['Version','Notes changed','Attacks','Gaps','Gap time (♩)','With backing attacks','Residual (dB)','Brief checks'],checks)+
     '<p class="muted">Gaps are breaks between held notes on the focus track. Gap time is measured in quarter notes. A chord struck together counts as one attack. The backing column counts gaps in which another track starts a note. Residual compares the energy of the difference between waveforms with the original before loudness matching. It cannot tell us what listeners hear or prefer.</p></section>'+
-    '<section class="panel"><h2>Theme returns across 12 pieces</h2><p class="legend">Each row compares two four-bar passages. Identical notes match in onset, pitch, duration and velocity. Fractions show shared attack positions out of all distinct positions across both passages. When melody and chords share a track, the comparison covers the whole track.</p>'+
+    '<section class="panel"><h2>Original passages</h2><p class="legend">Each row compares two four-bar passages. Identical notes match in onset, pitch, duration and velocity. Fractions show shared attack positions out of all distinct positions across both passages. When melody and chords share a track, the comparison covers the whole track.</p>'+
     table(['Style · BPM','Focus track','Start bars','Focus overlap','Backing overlap','Chord attacks','Track changes'],all)+
     '<p class="muted">Track changes show notes removed and added. Changing a pitch or release time counts as one removal and one addition.</p></section>'
 }

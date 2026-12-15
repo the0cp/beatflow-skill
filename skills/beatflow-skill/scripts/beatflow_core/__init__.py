@@ -7,6 +7,7 @@ from .composition_models import Composition
 from .composition_validation import validate_composition
 from .counterpoint_diagnostics import analyze_counterpoint
 from .renderer import render_composition
+from .revision import revise
 from .thematic_diagnostics import analyze_thematic_relations
 from .validation import ValidationReport
 
@@ -21,6 +22,7 @@ __all__ = [
     "diagnose_composition",
     "realize_composition",
     "render_composition",
+    "revise",
     "validate_composition",
 ]
 

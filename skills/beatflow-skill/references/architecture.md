@@ -1,6 +1,6 @@
 # Architecture
 
-BeatFlow 3.1 has one public musical model and one render path:
+BeatFlow has one public musical model and one render path:
 
 ```text
 trusted build() script
@@ -27,6 +27,8 @@ supports the documented common chord vocabulary; unsupported symbols fail
 validation explicitly. It does not attempt to replace a general notation
 library.
 
-The CLI surface is intentionally limited to `compose`, `analyze`, `compare`,
-`inspect`, and `self-check`. Outputs use sibling temporary files and atomic
-replacement. The source script remains the durable checkpoint.
+`revise` uses the same realized source identities as `inspect`. A shared
+segment gets a disabled variant enabled only in the edited play. The play
+retains its treatments and thematic references. The whole score is realized
+again and checked before any output. The CLI writes files atomically. Keep
+the source script, Composition checkpoint and edit list to reproduce a take.

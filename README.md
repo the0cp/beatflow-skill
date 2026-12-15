@@ -153,6 +153,31 @@ python skills/beatflow-skill/scripts/run.py inspect --schema --output compositio
 python skills/beatflow-skill/scripts/run.py self-check
 ```
 
+## Revise one passage
+
+Try the 116 BPM sax part in bars 18–21 from the evaluation set. The first
+command builds the source score and reference pair from a development
+checkout. The remaining commands work with your own Composition JSON and
+edit list too.
+
+```bash
+python evaluation/returns.py onset
+python skills/beatflow-skill/scripts/run.py inspect outputs/onset/source.json --track sax --bars 18:21 --events
+python skills/beatflow-skill/scripts/run.py revise outputs/onset/source.json evaluation/sax_onsets.json --track sax --bars 18:21 --out outputs/onset/edit
+```
+
+Play `before.clip.mid` and `after.clip.mid` in the output directory. Both
+include bars 17–22. The first sax note carries over into the selection and
+the final note continues into bar 22. Both stay fixed. Ten attacks move
+inside the phrase while the pitch sequence, durations, touch and backing
+stay intact. The full revised MIDI, editable JSON and change report sit
+alongside the clips.
+
+Use [local edits](skills/beatflow-skill/references/diagnostics.md#local-edits)
+for a named phrase, one voice on a shared track or a single repeat. The
+[listening study](evaluation/returns.md#sax-timing-study) shows how to
+compare the two versions without seeing their labels.
+
 ## Listen across a phrase boundary
 
 Try the bell part from the Trap example, starting at **0:07**. From the
