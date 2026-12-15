@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
+from uuid import uuid4
+
+from beatflow_core.inspect_midi import midi_performance
+
+from evaluation.listening import Ballot, preferences
+from evaluation.returns import HERE, Return, describe, pack, verify_edit
+
+
+class ReturnStudyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.out = Path(tmp.name)
+        subprocess.run(
+            [sys.executable, HERE / "returns.py", "prepare", "--out", cls.out],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        cls.rows = json.loads((cls.out / "analysis.json").read_bytes())
+
+    def test_evaluation_pages_use_english(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            # Render the page text and redirect without requiring audio or FFmpeg.
+            (out / "analysis.json").write_text("[]", encoding="utf-8")
+            pack(out)
+            for page in (HERE / "report.html", out / "index.html", out / "review.html"):
+                with self.subTest(page=page.name):
+                    html = page.read_text(encoding="utf-8")
+                    self.assertIn('<html lang="en">', html)
+                    self.assertNotRegex(html, r"[\u3400-\u9fff]")
+
+    def test_reproduces_pilot_and_retains_all_controls(self):
+        originals = sorted((self.out / "originals").glob("*.mid"))
+        self.assertEqual(len(originals), 12)
+        # Fixed digest of the twelve original MIDI files in filename order.
+        self.assertEqual(
+            sha256(b"".join(p.read_bytes() for p in originals)).hexdigest(),
+            "905e308a53124c710e832fd9a8f54558211384935c587b08ba8c2e55942207cd",
+        )
+        self.assertEqual(len(list(self.out.glob("*.mid"))), 20)
+        edited = [row for row in self.rows if row["takes"]]
+        self.assertEqual(len(edited), 5)
+        for row in edited:
+            with self.subTest(sample=row["id"]):
+                takes = row["takes"]
+                self.assertEqual(row["original_sha256"], takes["original"]["midi_sha256"])
+                self.assertEqual(len({take["midi_sha256"] for take in takes.values()}), 4)
+                base = row["analysis"]
+                self.assertTrue(base["focus"]["identical_starts"])
+                self.assertTrue(base["backing"]["identical_starts"])
+                pitch = takes["pitch"]["analysis"]
+                self.assertTrue(pitch["focus"]["same_gates_at_onsets"])
+                self.assertFalse(pitch["focus"]["same_pitches_at_onsets"])
+                self.assertTrue(pitch["backing"]["identical_starts"])
+                bass = takes["bass"]["analysis"]
+                self.assertTrue(bass["focus"]["identical_starts"])
+                self.assertFalse(bass["backing"]["identical_starts"])
+                gate = takes["gate"]["analysis"]
+                self.assertTrue(gate["focus"]["same_pitches_at_onsets"])
+                self.assertTrue(gate["backing"]["identical_starts"])
+                self.assertLess(Fraction(gate["return"]["silent_q"]), Fraction(base["return"]["silent_q"]))
+
+    def test_chords_held_in_notes_and_active_backing(self):
+        by_id = {r["id"]: r["analysis"] for r in self.rows}
+        guitar = by_id["fusion_108_guitar_trio"]["return"]
+        self.assertEqual((guitar["attacks"], guitar["chord_attacks"]), (13, 2))
+        self.assertEqual(by_id["fusion_116_sax_piano"]["return"]["held_in"], 1)
+        trap = by_id["trap_150_pluck_reply"]["return"]
+        self.assertEqual((trap["internal_gaps"], trap["gaps_with_other_attacks"]), (11, 10))
+        self.assertEqual(trap["silent_q"], "23/4")
+        house = by_id["house_126_piano_release"]
+        self.assertTrue(house["focus"]["identical_starts"])
+        self.assertFalse(house["backing"]["identical_starts"])
+        self.assertEqual(house["track_changes"], [{"track": "Drums", "removed": 3, "added": 0}])
+        self.assertEqual(
+            by_id["lofi_84_nylon_coda"]["track_changes"], [{"track": "Guitar", "removed": 3, "added": 2}]
+        )
+
+    def test_rejects_another_part_wrong_edit_or_wrong_window(self):
+        name = "fusion_108_guitar_trio"
+        base = midi_performance(self.out / (name + "_original.mid"))
+        alt = midi_performance(self.out / (name + "_bass.mid"))
+        for track, start, kind in [("1", 9, "pitch"), ("2", 9, "gate"), ("2", 1, "bass")]:
+            with self.assertRaisesRegex(ValueError, "Unexpected changes"):
+                verify_edit(base, alt, track, start, kind)
+        with self.assertRaisesRegex(ValueError, "No realized"):
+            verify_edit(base, base, "1", 9, "pitch")
+        with self.assertRaisesRegex(ValueError, "incomplete return"):
+            describe(
+                base, ["Clock", "Guitar", "Bass", "Drums"], Return(id=name, first=1, second=14, focus="Guitar")
+            )
+
+
+class BallotTests(unittest.TestCase):
+    def setUp(self):
+        self.report = {
+            "study": "test-only",
+            "rows": [
+                {
+                    "id": "fixture",
+                    "clips": {"original": {}, "gate": {}},
+                    "takes": {
+                        "original": {},
+                        "gate": {
+                            "analysis": {"return": {"silent_q": "1/2"}},
+                            "changed_notes": 2,
+                            "residual_db": -9,
+                        },
+                    },
+                }
+            ],
+        }
+
+    def ballot(self, original, **answers):
+        return Ballot(
+            study="test-only",
+            session=uuid4(),
+            trials=[
+                {
+                    "id": "fixture",
+                    "kind": "gate",
+                    "original_side": original,
+                    "played": ["A", "B", "statement"],
+                    "answers": answers,
+                    "note": "",
+                }
+            ],
+        )
+
+    def test_randomized_sides_separate_ambiguous_and_unanswered(self):
+        ballots = [
+            self.ballot("A", preference="A", continuity="B", development="tie"),
+            self.ballot("B", preference="A", continuity="A", development="unclear"),
+            self.ballot("B", preference="B", continuity="tie"),
+            self.ballot("A"),
+        ]
+        summary = preferences(self.report, ballots)
+        self.assertEqual(summary["sessions"], 4)
+        counts = summary["by_edit"]["gate"]
+        self.assertEqual(counts["preference"], {"original": 2, "edit": 1, "skipped": 1})
+        self.assertEqual(counts["development"], {"tie": 1, "unclear": 1, "skipped": 2})
+        self.assertEqual(
+            summary["agreement_with_preference"]["gate"]["continuity"],
+            {"same_side": 1, "opposite_sides": 1, "undecided_or_skipped": 2},
+        )
+
+    def test_rejects_stale_incomplete_and_repeated_responses(self):
+        form = self.ballot("B", preference="A")
+        with self.assertRaisesRegex(ValueError, "duplicate listening"):
+            preferences(self.report, [form, form])
+        with self.assertRaisesRegex(ValueError, "Wrong study"):
+            preferences(self.report, [form.model_copy(update={"study": "other"})])
+        with self.assertRaisesRegex(ValueError, "unknown comparison"):
+            preferences(self.report, [form.model_copy(update={"trials": form.trials * 2})])
+        form.trials[0].played = ["A"]
+        with self.assertRaisesRegex(ValueError, "all three"):
+            preferences(self.report, [form])

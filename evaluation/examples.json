@@ -1,0 +1,63 @@
+{
+  "name": "Published examples",
+  "kind": "snapshot",
+  "folder": "../examples",
+  "cases": [
+    {
+      "id": "trap_144bpm_f_minor_808_glides_bell_pluck", "style": "Trap",
+      "brief": "A bell hook over a half-time beat, sliding 808 bass and shifting hi-hat accents. Drums drop out for four bars before the build back.",
+      "question": "After the drums disappear, can you still feel the pulse and recognize the hook when it returns?",
+      "bpm": 144, "meter": "4/4", "bars": 64, "tracks": 6,
+      "parts": {"Bell": 10, "808": 38, "Drums": "drums"},
+      "windows": [
+        {"track": "Bell", "bars": [5, 8]},
+        {"track": "Bell", "bars": [9, 12]},
+        {"track": "Drums", "bars": [37, 40], "expect": "silent"},
+        {"track": "Drums", "bars": [41, 41], "expect": "present"},
+        {"track": "Bell", "bars": [45, 48], "expect": "present"}
+      ]
+    },
+    {
+      "id": "fusion_120bpm_a_major_alto_sax_piano_slap_bass", "style": "Jazz fusion",
+      "brief": "Alto sax, slap bass and guitar give way to a sixteen-bar piano solo, a three-way unison break and the sax theme.",
+      "question": "Does the right hand carry one thought across the changes? Listen through the handoff to the unison.",
+      "bpm": 120, "meter": "4/4", "bars": 72, "tracks": 8,
+      "parts": {"Alto sax": 65, "Piano right": 0, "Slap bass": 36, "Clean guitar": 27},
+      "windows": [
+        {"track": "Alto sax", "bars": [33, 48], "expect": "silent"},
+        {"track": "Piano right", "bars": [33, 48], "expect": "present"},
+        {"track": "Piano right", "bars": [45, 48]},
+        {"track": "Alto sax", "bars": [49, 52], "expect": "present"},
+        {"track": "Alto sax", "bars": [53, 60], "expect": "present"}
+      ]
+    },
+    {
+      "id": "orchestral_90bpm_d_major_woodwinds_strings_horns", "style": "Orchestral",
+      "brief": "A flute theme passes through clarinet, cello and oboe before a full orchestral return with strings, horns and timpani.",
+      "question": "Which transformation still sounds like the opening melody? Does the return feel earned?",
+      "bpm": 90, "meter": "3/4", "bars": 72, "tracks": 14,
+      "parts": {"Flute": 73, "Clarinet": 71, "Cellos": 42, "Oboe": 68, "First violins": 48, "French horns": 60, "Timpani": 47},
+      "windows": [
+        {"track": "Flute", "bars": [5, 12], "expect": "present"},
+        {"track": "Clarinet", "bars": [13, 20], "expect": "present"},
+        {"track": "Cellos", "bars": [21, 36], "expect": "present"},
+        {"track": "Oboe", "bars": [37, 44], "expect": "present"},
+        {"track": "First violins", "bars": [53, 60], "expect": "present"}
+      ]
+    },
+    {
+      "id": "motet_satb_d_dorian_a_cappella", "style": "SATB motet",
+      "brief": "Four unaccompanied voices enter in imitation, tenor first, then alto, soprano and bass. They come together on nisi tu.",
+      "question": "Can you follow each entry, and hear the voices converge before the tenor returns?",
+      "bpm": 108, "meter": "2/2", "bars": 68, "tracks": 4,
+      "parts": {"Soprano": 52, "Alto": 52, "Tenor": 52, "Bass": 52},
+      "windows": [
+        {"track": "Tenor", "bars": [1, 2], "expect": "enters"},
+        {"track": "Alto", "bars": [3, 4], "expect": "enters"},
+        {"track": "Soprano", "bars": [5, 6], "expect": "enters"},
+        {"track": "Bass", "bars": [7, 8], "expect": "enters"},
+        {"track": "Tenor", "bars": [53, 56]}
+      ]
+    }
+  ]
+}

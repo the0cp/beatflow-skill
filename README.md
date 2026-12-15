@@ -199,6 +199,22 @@ Unsupported chord spellings fail clearly instead of being guessed. General
 MIDI playback is a preview; final timbre belongs in a DAW or destination
 instrument.
 
+## Evaluation
+
+Run a local audit of the four published examples from a development checkout.
+Open `outputs/evaluation/index.html` to listen at specific bars, check the MIDI
+and render measurements, or export a listening form.
+
+```bash
+python evaluation/run.py
+```
+
+The [evaluation guide](evaluation/README.md) includes twelve prewritten briefs,
+optional loudness matching with FFmpeg and a [pilot report](evaluation/pilot.md).
+The [theme return study](evaluation/returns.md) isolates pitch, note length
+and bass changes in five pieces for randomized listening.
+The evaluation tools live outside the installed skill.
+
 ## Develop
 
 ```powershell
@@ -215,6 +231,7 @@ Repository layout:
 - `skills/beatflow-skill/scripts/beatflow_core`: compact runtime
 - `skills/beatflow-skill/references`: conditional format/diagnostic/architecture detail
 - `examples`: listening snapshots
+- `evaluation`: independent brief checks, listening forms and audio measurements
 - `tests`: composition, phrasing, counterpoint, and thematic regression tests
 
 ## License

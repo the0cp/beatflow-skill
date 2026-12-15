@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatFlow · Listening room</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f5f5ef;--ink:#172f2a;--faint:#526961;--line:#dce3db;--deep:#103d34;--accent:#d8f79a;--good:#21624b;--bad:#a24523}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:0 36px 50px}
+header,nav,.row,.label,.item,.stats,.controls{display:flex;align-items:center;gap:12px}
+header{padding:22px 0;border-bottom:1px solid #cdd6cc;justify-content:space-between}
+nav,.controls,.row{flex-wrap:wrap}
+.brand{letter-spacing:-.8px;font-size:23px;font-weight:750;display:flex;align-items:center;gap:9px}
+.brand svg{color:var(--good)}
+button,select,textarea{font:inherit;color:inherit}
+button,select,.link{cursor:pointer;border:1px solid #c9d4cc;border-radius:8px;background:#fff;padding:8px 14px;font-size:14px;font-weight:600}
+button:hover,.link:hover{background:#e4efde;border-color:#87ac8e}
+button:focus-visible,a:focus-visible{outline:3px solid #1e9b7b;outline-offset:2px}
+button[aria-pressed=true]{background:var(--deep);color:white;border-color:var(--deep)}
+a{color:var(--good);font-weight:600;text-underline-offset:3px}
+.link{text-decoration:none}
+h1,h2,h3,p{margin:0}
+h1{font:normal clamp(32px,4.3vw,54px)/1.1 Georgia,serif;letter-spacing:-1.5px;margin:24px 0 18px}
+h2{font-size:24px;letter-spacing:-.5px;line-height:1.25}
+h3{font-size:17px;letter-spacing:-.2px;margin:0 0 10px}
+small,.sub,.muted{color:var(--faint);font-size:13px}
+.sub{margin:12px 0 20px;max-width:96ch}
+.label{font-size:11px;font-weight:700;letter-spacing:1.55px;text-transform:uppercase;color:var(--faint)}
+.layout{display:grid;grid-template-columns:266px minmax(0,1fr);gap:22px;align-items:start}
+aside,.panel,.player{border:1px solid var(--line);background:white;border-radius:15px;overflow:hidden}
+aside .label{padding:15px 16px}
+.item{border:0;border-radius:0;border-top:1px solid #edf0ea;padding:11px 15px;width:100%;justify-content:space-between;text-align:left;gap:8px;font-variant-numeric:tabular-nums}
+.item span{flex:1;font-size:14px}
+.item[aria-current=true]{background:#dfedd9;box-shadow:inset 4px 0 var(--good)}
+.item small{font-weight:400}
+.item i{font:12px ui-monospace,monospace;color:var(--faint)}
+.player{background:var(--deep);color:#fff;border:0;padding:24px 26px}
+.player .label{color:var(--accent);margin-bottom:8px}
+.player p{margin:10px 0 18px;max-width:80ch;color:#f0f7ef}
+audio{width:100%;height:43px;display:block}
+.panel{padding:20px 24px;margin-top:14px}
+.stats{gap:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(113px,1fr));margin:12px 0}
+.stats b{display:block;font-size:22px;font-weight:600;letter-spacing:-.5px}
+.barplot{display:flex;align-items:end;height:64px;gap:2px;margin:14px 0 4px}
+.barplot i{background:#5a9781;flex:1;border-radius:2px 2px 0 0}
+.barplot i:nth-child(8n+1){background:#256452}
+.scroll{overflow:auto}
+table{width:100%;font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:left}
+th{color:var(--faint);font-weight:500}
+th,td{padding:9px 8px 9px 0;border-bottom:1px solid #e9eee6;white-space:nowrap}
+td button,.jump{padding:4px 9px;font-size:13px;color:var(--good);background:#ecf5e5;border-color:#dce9d6}
+summary{cursor:pointer;font-size:16px;font-weight:600}
+.good{color:var(--good)}.bad{color:var(--bad)}.flag{background:#fff3da;color:#82401f;padding:11px 14px;border-radius:8px;margin:12px 0}
+.row{justify-content:space-between}
+hr{border:0;border-bottom:1px solid var(--line);margin:16px 0}
+textarea{width:100%;border:1px solid #c9d4cc;border-radius:8px;background:#fbfcf8;padding:12px;min-height:83px;resize:vertical}
+.rate{display:flex;gap:6px}
+.rate button{padding:6px 12px;font-variant-numeric:tabular-nums}
+.rating{padding:10px 0;border-top:1px solid var(--line)}
+#ratings p{margin:8px 0 15px}
+footer{margin-top:24px}
+@media(max-width:800px){
+ main{padding:0 14px 32px}.layout{grid-template-columns:100%;gap:12px}
+ header{align-items:start;flex-direction:column;padding:14px 0}header nav{gap:6px}
+ .player,.panel{padding:16px}nav button,.link{font-size:13px;padding:7px 10px}
+ aside{display:flex;overflow-x:auto;scroll-snap-type:x proximity}aside .label{display:none}
+ .item{min-width:195px;scroll-snap-align:start;padding:12px}.stats{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+<main>
+<header>
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M3 11v6M10 4v20M17 8v12M24 12v4"/></svg>BeatFlow</div>
+  <nav><button id="report">Evidence</button><button id="listen">Listening form</button><button id="download">Export ratings ↓</button></nav>
+</header>
+<h1>Music evaluation</h1>
+<nav id="suites"></nav>
+<p class="sub" id="intro"></p>
+<div class="row" id="summary" style="margin:0 0 17px;justify-content:flex-start;gap:20px;color:var(--good);font-weight:600;font-size:14px"></div>
+<div class="layout">
+  <aside id="menu" aria-label="Samples"></aside>
+  <section>
+    <div id="player" class="player"></div>
+    <div id="detail"></div>
+  </section>
+</div>
+<footer class="row"><small>BeatFlow · Local evaluation · Ratings stay in this tab until exported.</small><a href="results.json">Results JSON ↗</a></footer>
+</main>
+<script type="application/json" id="data">__BEATFLOW_DATA__</script>
+<script>
+const $ = id => document.getElementById(id)
+const suites = JSON.parse($('data').textContent).suites
+const esc = v => String(v ?? '—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const clock = s => Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
+const dims = {brief:'Brief fit', style:'Style fit', continuity:'Musical continuity', audio:'Audio quality'}
+const ratings = new Map()
+let suite = suites[0], current = suite.cases[0], listening = false, matched = true
+const label = r => r.style+' · '+r.bpm+' BPM'
+const seq = r => String(suite.cases.indexOf(r)+1).padStart(2,'0')
+const stat = (key, value) => '<div><small>'+esc(key)+'</small><b>'+esc(value)+'</b></div>'
+const table = (keys, rows) => '<div class="scroll"><table><thead><tr>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+const cue = at => current.audio_url ? '<button class="jump" data-time="'+at+'">▶ '+clock(at)+'</button>' : clock(at)
+async function play(audio){
+  try{await audio.play()}
+  catch(error){
+    if(error.name!=='AbortError')throw error
+  }
+}
+function navigation(){
+  const s=suite.summary
+  $('summary').innerHTML=listening ? '' : [
+    (s.midi_status.matched||0)+' / '+s.cases+' MIDI matched',
+    s.matched_checks+' / '+s.observed_checks+' observed checks',
+    s.cases_with_logs ? s.first_logged_exports+' / '+s.cases_with_logs+' first-run exports' : '',
+    (s.audio_status.measured||0)+' / '+s.cases+' audio measured',
+    s.lufs_range ? s.lufs_range.join(' to ')+' LUFS' : ''
+  ].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join('')
+  $('report').setAttribute('aria-pressed',!listening)
+  $('listen').setAttribute('aria-pressed',listening)
+  $('suites').innerHTML = suites.map((s,i)=>'<button data-suite="'+i+'" aria-pressed="'+(s===suite)+'">'+esc(s.name)+' · '+s.cases.length+'</button>').join('')
+  $('intro').textContent = listening ? 'Listen at a consistent level. Score each dimension independently. Skip anything you cannot judge. Export before closing this page.' :
+    suite.kind==='snapshot' ? 'Retrospective checks on selected releases with separate production. These observations cannot estimate generation success.' :
+    'One sample per prewritten brief. Explicit checks cover a subset of each request. The author could see the checks. Musical judgments require listeners.'
+  $('menu').innerHTML='<div class="label">Samples</div>'+suite.cases.map((r,i)=>
+    '<button class="item" data-case="'+i+'" aria-current="'+(r===current)+'"><i>'+seq(r)+'</i><span>'+esc(r.style)+' · '+r.bpm+'</span><small>'+
+    (r.midi.seconds ? clock(Math.round(r.midi.seconds)) : esc(r.midi.status))+'</small></button>').join('')
+}
+function show(){
+  navigation()
+  const player=document.querySelector('audio')
+  if(player)player.pause()
+  const src=matched && current.listening ? current.listening.url : current.audio_url
+  $('player').innerHTML='<div class="label">Sample '+seq(current)+' / '+suite.cases.length+'</div><h2>'+esc(label(current))+'</h2><p>'+esc(current.brief)+'</p>'+
+    (src ? '<audio controls preload="metadata" src="'+esc(src)+'"></audio>' : 'Audio missing')+
+    (current.listening ? '<label style="display:block;margin-top:10px;font-size:13px"><input type="checkbox" id="match" '+(matched?'checked':'')+'> Level match · −23 LUFS target</label>' : '')
+  if(current.listening)$('match').onchange=()=>{
+    const a=document.querySelector('audio')
+    const t=a.currentTime, playing=!a.paused
+    matched=$('match').checked
+    a.src=matched?current.listening.url:current.audio_url
+    a.currentTime=t
+    if(playing)play(a)
+  }
+  detail()
+}
+function evidence(){
+  const m = current.midi, a = current.audio, attempts = current.attempts
+  let html = '<div class="panel"><div class="row"><h2>Score evidence</h2>'+(current.midi_url ? '<a href="'+esc(current.midi_url)+'">MIDI ↓</a>':'')+'</div>'
+  if (!m.checks) html+='<p class="bad">'+esc(m.reason ?? m.status)+'</p>'
+  else {
+    html+='<div class="stats">'+stat('Checks matched',m.checks.filter(c=>c.match).length+' / '+m.checks.length)+stat('Note starts',m.notes)+stat('Duration',m.seconds.toFixed(1)+' s')+stat('Logged attempts',attempts.length||'—')+'</div>'
+    if(attempts.length) html+='<p class="muted">'+attempts.map((a,i)=>'Run '+(i+1)+' · '+(a.ok?'exported':esc(a.codes.join(', ')||'failed'))).join(' &nbsp; / &nbsp; ')+'</p>'
+    html+='<div class="barplot" aria-label="Note starts per bar">'+m.notes_per_bar.map((n,i)=>'<i title="Bar '+(i+1)+' · '+n+' note starts" style="height:'+n*100/Math.max(1,...m.notes_per_bar)+'%"></i>').join('')+'</div><div class="row muted"><span>Bar 1</span><span>Note starts · all parts</span><span>Bar '+m.notes_per_bar.length+'</span></div>'
+    html+='<hr><details '+(m.status==='matched'?'':'open')+'><summary>Explicit checks · '+esc(m.status)+'</summary>'+table(['Check','Expected','Observed','Result'],m.checks.map(c=>[esc(c.name),esc(c.target),esc(c.actual),c.match?'<b class="good">Match</b>':'<b class="bad">Mismatch</b>']))+'</details>'
+    const rep=m.literal_repeat
+    if(rep)html+='<hr><h3>Exact return across parts</h3><div class="controls">'+cue(rep.first_s)+' Bar '+rep.first+' &nbsp; '+cue(rep.second_s)+' Bar '+rep.second+'</div><p class="muted">Same note starts, pitches, lengths and velocities for '+rep.bars+' bar'+(rep.bars===1?'':'s')+'. Listen for the effect of the return.</p>'
+    if(m.overlaps.length) html+='<div class="flag">Same-key overlap · check the release by ear<br>'+m.overlaps.map(o=>cue(o.time_s)+' '+esc(o.track)+' · bar '+o.bar+' · MIDI '+o.pitch).join(' &nbsp; ')+'</div>'
+    if(m.windows.length) html+='</div><div class="panel"><h3>Listen across boundaries</h3><p>'+esc(current.question)+'</p>'+
+      table(['Start','Part · bars','Attacks','Held in','Gap / q','Run','Repeat bars'],m.windows.map(w=>w.unavailable?['—',esc(w.label),'Unavailable']: [cue(w.start_s),esc(w.label),'<span title="Per bar · '+w.attacks_per_bar.join(', ')+'">'+w.attacks+'</span>',w.held_in,esc(w.gap_quarters),w.fast_run||'—',w.repeat_bars.join(', ')||'—']))+
+      '<p class="muted">Cues include two seconds of lead-in. Gap is the longest internal key release in quarter notes. Run counts close attacks. Repeats match the previous bar’s onset and duration pattern. Pedal and rendered tails are excluded.</p>'
+  }
+  html+='</div><div class="panel"><h3>Render measurements · original audio</h3>'
+  if(a.status!=='measured')return html+'<p>'+esc(a.reason ?? a.status)+'</p></div>'
+  html+='<div class="stats">'+stat('Integrated · LUFS',a.lufs)+stat('Range · LU',a.lra_lu)+stat('Sample · dBFS',a.sample_dbfs)+stat('True · dBTP',a.true_dbtp)+stat('Centroid · Hz',a.centroid_hz)+'</div>'
+  if([a.true_dbtp,a.sample_dbfs].some(v=>v!==null && v>=0))html+='<p class="flag">Check peak headroom in the source render.</p>'
+  if(a.sample_dbfs===null) html+='<p class="bad">No finite sample peak detected.</p>'
+  html+='<p class="muted">End peak · final 20 ms · '+(a.last_20ms_dbfs===null?'silent or unavailable':esc(a.last_20ms_dbfs)+' dBFS')+'</p>'
+  return html+'<p class="muted">Below −55 dB for ≥1 s · '+(a.silence.map(s=>esc(s.position)+' '+clock(s.start_s)+'–'+clock(s.end_s)).join(' / ')||'no intervals detected')+'</p></div>'
+}
+function detail(){
+  if(!listening){$('detail').innerHTML=evidence();return}
+  if(!current.audio_url){$('detail').innerHTML='<div class="panel">Listening requires an audio file.</div>';return}
+  const r=ratings.get(current.id)??{}
+  $('detail').innerHTML='<div class="panel" id="ratings"><h3>Listening notes</h3><p>'+esc(current.question)+'</p><p class="muted">1 · poor &nbsp; 3 · mixed &nbsp; 5 · strong. Select again to clear.</p>'+
+    Object.entries(dims).map(([id,name])=>'<div class="row rating"><b>'+name+'</b><div class="rate" role="group" aria-label="'+name+'">'+[1,2,3,4,5].map(n=>'<button data-dim="'+id+'" data-value="'+n+'" aria-pressed="'+(r[id]===n)+'">'+n+'</button>').join('')+'</div></div>').join('')+
+    '<hr><label for="note">What stood out? Include a timestamp if possible.</label><textarea id="note">'+esc(r.note??'')+'</textarea><div class="row"><button id="stamp">Add playhead time</button><small id="saved"></small></div></div>'
+  $('note').oninput=()=>record('note',$('note').value)
+  $('stamp').onclick=()=>{$('note').value+=' '+clock(document.querySelector('audio').currentTime)+' ';$('note').oninput();$('note').focus()}
+}
+function record(key,value){
+  const r=ratings.get(current.id)??{id:current.id,audio_sha256:current.audio_sha256,manifest_sha256:suite.manifest_sha256}
+  r.gain_db=matched && current.listening ? current.listening.gain_db : 0
+  if(value)r[key]=value
+  else delete r[key]
+  if(r.note||Object.keys(dims).some(d=>r[d]))ratings.set(current.id,r)
+  else ratings.delete(current.id)
+  $('download').textContent='Export ratings ('+ratings.size+') ↓'
+  $('saved').textContent='In this tab · '+ratings.size+' annotated'
+}
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('button')
+  if(!btn)return
+  const d=btn.dataset
+  if(d.suite!==undefined){suite=suites[+d.suite];current=suite.cases[0];show()}
+  if(d.case!==undefined){current=suite.cases[+d.case];show();$('menu').querySelector('[aria-current=true]').scrollIntoView({block:'nearest',inline:'nearest'})}
+  if(d.time!==undefined){const a=document.querySelector('audio');a.currentTime=Math.max(0,+d.time-2);play(a)}
+  if(d.dim){
+    const selected=btn.getAttribute('aria-pressed')==='true'
+    record(d.dim,selected?null:+d.value)
+    btn.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===btn&&!selected))
+  }
+})
+$('report').onclick=()=>{listening=false;navigation();detail()}
+$('listen').onclick=()=>{listening=true;navigation();detail()}
+$('download').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({ratings:[...ratings.values()]},null,2)],{type:'application/json'}))
+  link.download='beatflow-ratings.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+show()
+</script>
+</html>

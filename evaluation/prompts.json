@@ -1,0 +1,103 @@
+{
+  "name": "BeatFlow brief set 01",
+  "kind": "briefs",
+  "folder": "../outputs/takes",
+  "cases": [
+    {
+      "id": "house_124_organ_break", "style": "House",
+      "brief": "16 bars in 4/4 at 124 BPM. Four-on-the-floor house with an organ hook and syncopated synth bass. Drop all drums in bars 9–10, bring the kick back in 11 and make the last hook feel bigger.",
+      "question": "Can you tap through the break and recognize the organ hook on its return?",
+      "bpm": 124, "meter": "4/4", "bars": 16,
+      "parts": {"Organ": 16, "Bass": 38, "Drums": "drums"},
+      "windows": [{"track": "Organ", "bars": [1, 8]}, {"track": "Drums", "bars": [9, 10], "expect": "silent"}, {"track": "Drums", "bars": [11, 11], "expect": "kick4"}, {"track": "Organ", "bars": [13, 16]}]
+    },
+    {
+      "id": "house_118_rhodes_pickup", "style": "House",
+      "brief": "16 bars in 4/4 at 118 BPM. Warm deep house. Electric piano opens alone for two bars. Bring synth bass and drums in at bar 3, keep a kick on each beat through bar 8. Let the chords anticipate the bass.",
+      "question": "Do the anticipations give the downbeat weight while keeping the groove relaxed?",
+      "bpm": 118, "meter": "4/4", "bars": 16,
+      "parts": {"Rhodes": 4, "Bass": 38, "Drums": "drums"}, "tracks": 3,
+      "windows": [{"track": "Rhodes", "bars": [1, 2], "expect": "present"}, {"track": "Bass", "bars": [3, 8], "expect": "enters"}, {"track": "Drums", "bars": [3, 8], "expect": "enters"}, {"track": "Drums", "bars": [3, 8], "expect": "kick4"}]
+    },
+    {
+      "id": "house_126_piano_release", "style": "House",
+      "brief": "24 bars of piano house in 4/4 at 126 BPM. Use acoustic piano, synth bass and drums. Keep a four-on-the-floor kick for bars 1–8. Pull bass out for 13–16 and restore it at 17 under a transformed piano hook.",
+      "question": "Does removing the bass build tension? Is the last hook both familiar and changed?",
+      "bpm": 126, "meter": "4/4", "bars": 24,
+      "parts": {"Piano": 0, "Bass": 38, "Drums": "drums"},
+      "windows": [{"track": "Drums", "bars": [1, 8], "expect": "kick4"}, {"track": "Bass", "bars": [13, 16], "expect": "silent"}, {"track": "Bass", "bars": [17, 17], "expect": "present"}, {"track": "Piano", "bars": [17, 24]}]
+    },
+    {
+      "id": "trap_140_bell_turnaround", "style": "Trap",
+      "brief": "16 bars of half-time trap in 4/4 at 140 BPM. Glassy music-box hook, 808-style synth bass and busy hats. Silence the entire kit in bar 8 and land it again at 9. End with a response to the hook.",
+      "question": "Does the bell leave space for the bass? Can you hum the hook after the last answer?",
+      "bpm": 140, "meter": "4/4", "bars": 16,
+      "parts": {"Bell": 10, "Bass": 38, "Drums": "drums"},
+      "windows": [{"track": "Bell", "bars": [1, 4]}, {"track": "Drums", "bars": [8, 8], "expect": "silent"}, {"track": "Drums", "bars": [9, 9], "expect": "present"}, {"track": "Bell", "bars": [13, 16]}]
+    },
+    {
+      "id": "trap_150_pluck_reply", "style": "Trap",
+      "brief": "16 bars of sparse 4/4 trap at 150 BPM. A muted guitar pluck calls over drums. Let the synth bass first enter in bar 5, then take over bars 9–10 with the guitar silent. Bring the pluck back for the ending.",
+      "question": "Does the bass sound like an answer to the guitar, and do the hats support the half-time feel?",
+      "bpm": 150, "meter": "4/4", "bars": 16,
+      "parts": {"Guitar": 28, "Bass": 38, "Drums": "drums"},
+      "windows": [{"track": "Guitar", "bars": [1, 4]}, {"track": "Bass", "bars": [5, 5], "expect": "enters"}, {"track": "Guitar", "bars": [9, 10], "expect": "silent"}, {"track": "Bass", "bars": [9, 10], "expect": "present"}, {"track": "Guitar", "bars": [13, 16], "expect": "present"}]
+    },
+    {
+      "id": "trap_132_flute_exit", "style": "Trap",
+      "brief": "24 bars of melodic trap in 4/4 at 132 BPM. Float a flute over electric piano, synth bass and a half-time kit. Save the flute for bar 5. Let the kit fall away for the last two bars while the flute settles.",
+      "question": "Does the long flute line ride the syncopation and finish its thought after the kit leaves?",
+      "bpm": 132, "meter": "4/4", "bars": 24,
+      "parts": {"Flute": 73, "Rhodes": 4, "Bass": 38, "Drums": "drums"},
+      "windows": [{"track": "Flute", "bars": [5, 12], "expect": "enters"}, {"track": "Drums", "bars": [23, 24], "expect": "silent"}, {"track": "Flute", "bars": [23, 24], "expect": "present"}]
+    },
+    {
+      "id": "fusion_116_sax_piano", "style": "Jazz fusion",
+      "brief": "24 bars in 4/4 at 116 BPM. Alto sax sings an eight-bar head above finger bass, piano and drums. Give piano the middle eight alone as lead with the sax resting. Return the sax in bar 17 without losing momentum.",
+      "question": "Can you sing back the theme? Does the solo carry through bar lines and lead back into the head?",
+      "bpm": 116, "meter": "4/4", "bars": 24,
+      "parts": {"Sax": 65, "Piano": 0, "Bass": 33, "Drums": "drums"},
+      "windows": [{"track": "Sax", "bars": [1, 8]}, {"track": "Sax", "bars": [9, 16], "expect": "silent"}, {"track": "Piano", "bars": [9, 16], "expect": "present"}, {"track": "Sax", "bars": [17, 17], "expect": "present"}]
+    },
+    {
+      "id": "fusion_108_guitar_trio", "style": "Jazz fusion",
+      "brief": "16 bars in 3/4 at 108 quarter notes per minute. A clean electric guitar, fretless bass and drums play a lilting fusion waltz. Guitar lays out for a two-bar bass answer in bars 7–8, then rejoins at 9.",
+      "question": "Is the three-beat pulse clear when the guitar stops? Does the answer carry the conversation?",
+      "bpm": 108, "meter": "3/4", "bars": 16, "tracks": 3,
+      "parts": {"Guitar": 27, "Bass": 35, "Drums": "drums"},
+      "windows": [{"track": "Guitar", "bars": [1, 6]}, {"track": "Guitar", "bars": [7, 8], "expect": "silent"}, {"track": "Bass", "bars": [7, 8], "expect": "present"}, {"track": "Guitar", "bars": [9, 9], "expect": "present"}]
+    },
+    {
+      "id": "fusion_128_keys_break", "style": "Jazz fusion",
+      "brief": "16 bars in 4/4 at 128 BPM. A piano line accelerates and opens out over slap bass and drums. Withhold the brass until bar 13. Stop the kit for bar 12 and let a brass answer launch the final four.",
+      "question": "Does the speed change grow out of one phrase? Does the brass answer land like a release?",
+      "bpm": 128, "meter": "4/4", "bars": 16,
+      "parts": {"Piano": 0, "Bass": 36, "Drums": "drums", "Brass": 61},
+      "windows": [{"track": "Piano", "bars": [5, 12]}, {"track": "Drums", "bars": [12, 12], "expect": "silent"}, {"track": "Brass", "bars": [13, 16], "expect": "enters"}]
+    },
+    {
+      "id": "lofi_78_rhodes_space", "style": "Lo-fi",
+      "brief": "16 bars of lo-fi hip-hop in 4/4 at 78 BPM. Use electric piano, finger bass and drums. Leave the first four bars free of drums. Bring them in at 5 under a familiar but slightly changed melody.",
+      "question": "Does the melody breathe over the groove? What changed the second time around?",
+      "bpm": 78, "meter": "4/4", "bars": 16,
+      "parts": {"Rhodes": 4, "Bass": 33, "Drums": "drums"},
+      "windows": [{"track": "Rhodes", "bars": [1, 4]}, {"track": "Drums", "bars": [5, 8], "expect": "enters"}, {"track": "Rhodes", "bars": [5, 8]}]
+    },
+    {
+      "id": "lofi_72_vibes_shadow", "style": "Lo-fi",
+      "brief": "12 bars in 4/4 at 72 BPM. Muted, late-night lo-fi with piano, acoustic bass and soft drums. A vibraphone comes in at bar 5 and disappears for bars 9–12, leaving its rhythm in the piano.",
+      "question": "Do you hear the vibraphone phrase continuing in the piano after it drops out?",
+      "bpm": 72, "meter": "4/4", "bars": 12,
+      "parts": {"Vibes": 11, "Piano": 0, "Bass": 32, "Drums": "drums"},
+      "windows": [{"track": "Vibes", "bars": [5, 8], "expect": "enters"}, {"track": "Vibes", "bars": [9, 12], "expect": "silent"}, {"track": "Piano", "bars": [9, 12], "expect": "present"}]
+    },
+    {
+      "id": "lofi_84_nylon_coda", "style": "Lo-fi",
+      "brief": "16 bars of lo-fi in 4/4 at 84 BPM with just nylon guitar, electric piano and a soft kit. Let electric piano answer the guitar in 9–12, then finish on guitar alone for the last two bars.",
+      "question": "Does the exchange feel conversational? Does the exposed ending resolve or trail off too soon?",
+      "bpm": 84, "meter": "4/4", "bars": 16, "tracks": 3,
+      "parts": {"Guitar": 24, "Rhodes": 4, "Drums": "drums"},
+      "windows": [{"track": "Rhodes", "bars": [9, 12], "expect": "present"}, {"track": "Rhodes", "bars": [15, 16], "expect": "silent"}, {"track": "Drums", "bars": [15, 16], "expect": "silent"}, {"track": "Guitar", "bars": [15, 16], "expect": "present"}]
+    }
+  ]
+}

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeatFlow · Theme return study</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f6f5ef;--ink:#183c34;--mid:#527068;--deep:#113f36;--accent:#deffa3;--line:#d3dfd6;--soft:#e8f2df;--white:#fff;--warm:#fff3d5}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 "Segoe UI",system-ui,sans-serif;margin:0}
+main{max-width:1030px;padding:0 32px 48px;margin:auto}
+header,.row,nav,.actions,.buttons,.option,.brand{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding:18px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:22px;font-weight:700;letter-spacing:-.7px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3.9vw,40px);letter-spacing:-1.4px;line-height:1.25}h2{font-size:19px}h3{font-size:16px}
+.title{margin:23px 0 17px}
+p,.muted,small{color:var(--mid)}.muted,small{font-size:13px}
+.tag{font:600 12px/1.4 "Segoe UI",system-ui;letter-spacing:1.6px;text-transform:uppercase;color:var(--mid)}
+button,textarea,select{font:inherit;color:inherit}
+button,select{border:1px solid #becfc4;border-radius:9px;background:var(--white);padding:8px 14px;cursor:pointer;font-size:14px;font-weight:600;line-height:1.5}
+button:hover:not(:disabled){background:var(--soft);border-color:#6f9b89;color:var(--ink)}
+button:disabled{opacity:.52;cursor:default}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #27a48a;outline-offset:3px}
+button.main,button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:white}
+[hidden]{display:none!important}
+.panel,.deck{border-radius:17px;background:var(--white);padding:21px 25px;border:1px solid var(--line);margin:15px 0}
+.deck{background:var(--deep);color:white;border:none;padding:22px 25px}
+.deck .tag{color:var(--accent)}.deck small{color:#d4e7da}
+.deck button{background:transparent;border-color:#81a597;color:white;min-width:100px}
+.deck button.playing{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.players button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:13px 18px;font-size:19px}
+.players button span{font-size:13px;font-weight:500}
+.timeline{height:5px;background:#52776e;border-radius:6px;margin:18px 0 9px;overflow:hidden}
+.timeline div{background:var(--accent);width:0;height:100%}
+.option{display:grid;grid-template-columns:minmax(260px,1fr) auto;justify-content:space-between;gap:10px;border-bottom:1px solid #ebeee8;padding:12px 0}
+.buttons{gap:6px}.buttons button{min-width:52px;padding:7px 11px}
+textarea{background:#fcfcf8;border:1px solid var(--line);border-radius:8px;width:100%;padding:9px;resize:vertical;min-height:55px}
+.questions{padding-top:6px}
+.note{margin:15px 0 5px}
+.grid{display:grid;grid-template-columns:repeat(15,minmax(8px,1fr));gap:5px;flex:1;min-width:160px;max-width:320px}
+.grid button{padding:0;border:0;background:#d3e0d5;height:8px}
+.grid button.done{background:#538f76}
+.grid button.current{background:#183c34;outline:2px solid #a0b7a7;outline-offset:2px}
+summary{cursor:pointer;font-weight:600}
+.scroll{overflow:auto}
+table{border-collapse:collapse;font-size:14px;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:10px 9px 10px 0;white-space:nowrap;border-bottom:1px solid #e3eae1}
+#metrics section:last-child td:last-child{min-width:14em;white-space:normal}
+th{color:var(--mid);font-size:13px;font-weight:500}
+tr:last-child td{border:none}
+.highlight{background:var(--soft)}
+.legend{margin:11px 0}
+#status{color:#784b20;font-size:14px;margin:8px 0}
+.warning{background:var(--warm);padding:10px 15px;border-radius:10px;margin:14px 0;color:#73471e}
+@media(max-width:735px){
+ main{padding:0 14px 28px}header{padding:12px 0}.title{margin-top:16px}
+ .panel,.deck{padding:14px}.option{grid-template-columns:1fr;padding:10px 0}
+ .buttons{flex-wrap:nowrap}.buttons button{min-width:36px;padding:7px 9px;flex-grow:1}
+ .players button{font-size:16px;padding:10px}.players{gap:9px}.deck button{min-width:72px}
+ .grid{max-width:none}.actions button{padding:8px 11px}.questions{padding-top:4px}
+}
+@media(max-width:480px){
+ #review:not([hidden])~.deck .players{grid-template-columns:1fr}
+ #ready{order:1;width:100%}
+}
+</style>
+<main>
+<header>
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M3 11v6M10 4v20M17 8v12M24 12v4"/></svg>BeatFlow <span class="tag">/ 02</span></div>
+  <nav><button id="export">Export answers</button><button id="reveal">Review edits</button></nav>
+</header>
+<div id="confirm" class="warning" hidden>
+  <div class="row">Revealing the edits ends this session. You can still export your answers.
+    <div class="actions"><button id="cancel">Keep listening</button><button id="finish" class="main">End and review</button></div>
+  </div>
+</div>
+<div id="blind">
+  <div class="row title"><div><h1>Which version do you prefer when the theme returns?</h1></div></div>
+  <p>Listen to the theme, then A and B. Both clips start one bar before the theme returns. The full set takes about seven minutes to play. You can replay clips, skip a pair or export your answers at any time.</p>
+  <div class="row" style="margin:17px 0"><b id="number"></b><div class="grid" id="progress"></div><small id="count"></small></div>
+</div>
+<div id="review" hidden>
+  <div class="row title"><h1>How the theme returns</h1><select id="piece" aria-label="Choose a piece"></select></div>
+  <p>We compared two four-bar passages in each of 12 pieces. Five repeated the passage exactly. Each of those has three edits to explore. The tables show MIDI and audio measurements. Listener responses are kept separate.</p>
+</div>
+<section class="deck">
+  <div class="row"><div><div class="tag" id="style"></div><h2 id="part"></h2></div><button data-take="statement">▶ Theme</button></div>
+  <div class="players" id="takes"></div>
+  <div class="timeline"><div id="line"></div></div>
+  <div class="row"><small id="now" aria-live="polite">Ready to play</small><small id="clock">0:00</small></div>
+</section>
+<div id="ballot">
+  <section class="panel questions">
+    <div id="options"></div>
+    <div class="row note"><label for="note" class="muted">What shaped your choice? (optional)</label><button id="stamp">Add timestamp</button></div>
+    <textarea id="note" rows="1" placeholder="Describe a moment that stood out to you."></textarea>
+  </section>
+  <div class="row"><button id="back">Previous</button><small id="ready"></small><button id="next" class="main">Next →</button></div>
+  <p class="muted" style="margin-top:12px">Export your answers before closing or reloading this page. Your browser randomizes the order of the pairs and the A/B labels. All data stays on this page until you export it.</p>
+</div>
+<div id="metrics" hidden></div>
+<div id="status" role="status"></div>
+</main>
+<script type="application/json" id="study">__STUDY__</script>
+<script>
+const $ = id => document.getElementById(id)
+const study = JSON.parse($('study').textContent)
+const rows = study.rows.filter(row=>row.clips)
+const names = {original:'Original',pitch:'Lead pitch',gate:'Longer lead notes',bass:'Bass pitch',statement:'Theme'}
+const questions = {preference:'Which version would you keep listening to?',continuity:'Which melody flows more naturally?',development:'Which version keeps the theme recognizable while adding something new?'}
+const labels = {A:'A',B:'B',tie:'Tie',unclear:'Unsure'}
+function shuffle(values){
+  const a=values.slice()
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    const tmp=a[i]; a[i]=a[j]; a[j]=tmp
+  }
+  return a
+}
+const order=shuffle(rows)
+const tasks=[]
+const edits=order.map(()=>shuffle(['gate','bass','pitch']))
+for(let block=0;block<3;block++){
+  const batch=shuffle(order)
+  if(tasks.length && tasks.at(-1).id===batch[0].id)batch.push(batch.shift())
+  for(const row of batch){
+    const kind=edits[order.indexOf(row)][block]
+    tasks.push({id:row.id,kind,original_side:Math.random()<.5?'A':'B',played:[],answers:{},note:''})
+  }
+}
+const session=crypto.randomUUID()
+const player=new Audio()
+let index=0, revealed=false, active='', row, sides
+const clock=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function exportForm(){
+  const form={study:study.study,session,trials:tasks}
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(form,null,2)],{type:'application/json'}))
+  a.download='beatflow-returns-'+session.slice(0,8)+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function progress(){
+  const done=t=>t.answers.preference!==undefined
+  $('number').textContent='Pair '+(index+1)+' of '+tasks.length
+  $('count').textContent=tasks.filter(done).length+' of '+tasks.length+' preferences recorded'
+  $('progress').innerHTML=tasks.map((t,i)=>'<button data-index="'+i+'" aria-label="Pair '+(i+1)+'" class="'+(done(t)?'done ':'')+(i===index?'current':'')+'"></button>').join('')
+  $('back').disabled=index===0
+  $('next').textContent=index===tasks.length-1?'Export answers ↓':'Next →'
+}
+function ballot(){
+  const t=tasks[index]
+  const enabled=['statement','A','B'].every(k=>t.played.includes(k))
+  $('ready').textContent=enabled?'Select an answer again to clear it.':'Play the theme, A and B in full to unlock the questions.'
+  $('options').innerHTML=Object.entries(questions).map(([key,q])=>
+    '<div class="option"><b>'+q+'</b><div class="buttons" role="group" aria-label="'+q+'">'+
+    Object.entries(labels).map(([value,title])=>'<button data-q="'+key+'" data-v="'+value+'" aria-pressed="'+(t.answers[key]===value)+'" '+(enabled?'':'disabled')+'>'+title+'</button>').join('')+'</div></div>').join('')
+  $('note').value=t.note
+  progress()
+}
+function playState(){
+  for(const btn of document.querySelectorAll('[data-take]')){
+    const k=btn.dataset.take
+    const playing=active===k && !player.paused
+    const heard=!revealed && tasks[index].played.includes(k)
+    btn.classList.toggle('playing',playing)
+    btn.innerHTML=(playing?'Ⅱ ':'▶ ')+(names[k]??k)+
+      (k==='statement'?(heard?' ✓':''):'<span>'+(playing?'Pause':heard?'Played ✓':'Play')+'</span>')
+  }
+}
+function position(){
+  const time=active?player.currentTime:0
+  const duration=active && Number.isFinite(player.duration)?player.duration:0
+  $('line').style.width=(duration?time/duration*100:0)+'%'
+  $('clock').textContent=clock(time)+(duration?' / '+clock(Math.round(duration)):'')
+}
+function display(){
+  player.pause()
+  active=''
+  const t=tasks[index]
+  row=revealed?rows[+$('piece').value]:rows.find(r=>r.id===t.id)
+  sides=t.original_side==='A'?{A:'original',B:t.kind}:{B:'original',A:t.kind}
+  $('style').textContent=row.style+' · '+row.bpm+' BPM · '+row.meter
+  const start=row.analysis.return.bar
+  $('part').textContent=row.track+' · Return in bars '+start+'–'+(start+3)
+  $('takes').innerHTML=(revealed?Object.keys(row.takes):['A','B']).map(k=>'<button data-take="'+k+'"></button>').join('')
+  $('now').textContent='Loudness matched · −23 LUFS'
+  $('status').textContent=''
+  playState()
+  position()
+  if(revealed)analysis()
+  else ballot()
+}
+async function play(key){
+  if(key===active && !player.paused){player.pause();return}
+  if(key!==active){
+    player.pause()
+    active=key
+    const kind=revealed||key==='statement'?key:sides[key]
+    player.src='data:audio/flac;base64,'+study.audio[row.id][kind]
+  }
+  $('now').textContent=names[key]??key
+  try{await player.play()}
+  catch(e){if(e.name!=='AbortError')$('status').textContent='Playback failed. Use a browser that supports FLAC audio.'}
+}
+player.ontimeupdate=position
+player.onplaying=player.onpause=playState
+player.onended=()=>{
+  if(!revealed && !tasks[index].played.includes(active)){
+    tasks[index].played.push(active)
+    ballot()
+  }
+  playState()
+}
+function table(headers,data){
+  return '<div class="scroll"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+
+    '</tr></thead><tbody>'+data.map(values=>'<tr>'+values.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+function analysis(){
+  const a=row.analysis
+  const checks=Object.entries(row.takes).map(([key,t])=>{
+    const r=t.analysis.return
+    return [names[key],t.changed_notes,r.attacks,r.internal_gaps,r.silent_q,r.gaps_with_other_attacks,t.residual_db??'—',t.checks+' / '+t.checks]
+  })
+  const overlap=x=>x.status!=='observed'?'Missing attacks':x.identical_starts?'Identical notes':x.common_attacks+' / '+x.union_attacks
+  const all=study.rows.map(r=>[r.style+' · '+r.bpm,r.track+(r.track===r.return_track?'':' → '+r.return_track),
+    r.analysis.statement.bar+' → '+r.analysis.return.bar,overlap(r.analysis.focus),overlap(r.analysis.backing),
+    r.analysis.return.chord_attacks,r.analysis.track_changes.map(p=>p.track+' −'+p.removed+' / +'+p.added).join(' · ')||'—'])
+  $('metrics').innerHTML='<section class="panel"><h2>One change at a time</h2><p class="legend">The theme starts in bar '+a.statement.bar+
+    '. All four versions include one bar of lead-in. The edited passage begins '+row.lead_in_s.toFixed(2)+' seconds into each clip.</p>'+
+    table(['Version','Notes changed','Attacks','Gaps','Gap time (♩)','With backing attacks','Residual (dB)','Brief checks'],checks)+
+    '<p class="muted">Gaps are breaks between held notes on the focus track. Gap time is measured in quarter notes. A chord struck together counts as one attack. The backing column counts gaps in which another track starts a note. Residual compares the energy of the difference between waveforms with the original before loudness matching. It cannot tell us what listeners hear or prefer.</p></section>'+
+    '<section class="panel"><h2>Theme returns across 12 pieces</h2><p class="legend">Each row compares two four-bar passages. Identical notes match in onset, pitch, duration and velocity. Fractions show shared attack positions out of all distinct positions across both passages. When melody and chords share a track, the comparison covers the whole track.</p>'+
+    table(['Style · BPM','Focus track','Start bars','Focus overlap','Backing overlap','Chord attacks','Track changes'],all)+
+    '<p class="muted">Track changes show notes removed and added. Changing a pitch or release time counts as one removal and one addition.</p></section>'
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const d=b.dataset
+  if(d.take)play(d.take)
+  if(revealed)return
+  if(d.index!==undefined){index=+d.index;display()}
+  if(d.q){
+    const a=tasks[index].answers
+    if(a[d.q]===d.v)delete a[d.q]
+    else a[d.q]=d.v
+    ballot()
+  }
+})
+$('stamp').onclick=()=>{
+  if(!active)return
+  $('note').value+=(names[active]??active)+' '+clock(player.currentTime)+' '
+  $('note').oninput()
+  $('note').focus()
+}
+$('note').oninput=()=>tasks[index].note=$('note').value
+$('back').onclick=()=>{if(index>0){index--;display()}}
+$('next').onclick=()=>{if(index===tasks.length-1){exportForm();return}index++;display()}
+$('export').onclick=exportForm
+$('reveal').onclick=()=>{$('confirm').hidden=false}
+$('cancel').onclick=()=>{$('confirm').hidden=true}
+function reveal(){
+  revealed=true
+  for(const k of ['confirm','blind','ballot','reveal'])$(k).hidden=true
+  for(const k of ['review','metrics'])$(k).hidden=false
+  $('piece').innerHTML=rows.map((r,i)=>'<option value="'+i+'">'+esc(r.style)+' · '+r.bpm+'</option>').join('')
+  $('piece').value=String(rows.indexOf(row))
+  display()
+}
+$('finish').onclick=reveal
+$('piece').onchange=display
+if(location.hash==='#results'){
+  row=rows[0]
+  reveal()
+}else display()
+</script>
+</html>
