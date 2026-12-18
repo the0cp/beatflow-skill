@@ -190,14 +190,11 @@ def midi_evidence(path: Path, case: Case) -> dict:
             "to_next_quarters": w["gap_quarters"], "fast_run": w["longest_fast_run"],
         })
 
-    overlaps = []
-    sounding = {}
-    for n in perf.notes:
-        key = (n.source.channel, n.pitch)
-        if n.event_type == "pitched" and sounding.get(key, 0) > n.absolute_onset:
-            overlaps.append({"track": names[int(n.source.track_id)], "pitch": n.pitch,
-                             "bar": 1 + n.absolute_onset // measure, "time_s": seconds(n.absolute_onset)})
-        sounding[key] = max(sounding.get(key, 0), n.absolute_end)
+    overlaps = [
+        {"track": names[int(n.source.track_id)], "pitch": n.pitch,
+         "bar": 1 + n.absolute_onset // measure, "time_s": seconds(n.absolute_onset)}
+        for _, n in perf.key_overlaps() if n.event_type == "pitched"
+    ]
     density = Counter(1 + n.absolute_onset // measure for n in perf.notes)
     repeat = None
     if match := repeated_bars(perf):

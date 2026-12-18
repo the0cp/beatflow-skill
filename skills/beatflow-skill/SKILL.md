@@ -17,8 +17,8 @@ outputs in the user's workspace, never inside `<skill-root>`.
 1. Extract duration, tempo, meter, tonal center, form, instrumentation, energy
    path, priorities, and exclusions. Make reversible assumptions when needed.
 2. Read [composition-format.md](references/composition-format.md) before
-   authoring. Read [diagnostics.md](references/diagnostics.md) only when adding
-   explicit contracts, comparing candidates, or revising findings. Read
+   authoring. Use [diagnostics.md](references/diagnostics.md) for contracts,
+   auditions, comparisons and local edits. Read
    [architecture.md](references/architecture.md) only for runtime maintenance.
 3. Set the pulse. For melodies, solos or transitions, read
    [phrasing.md](references/phrasing.md). For a melody-led song, compare sung
@@ -29,21 +29,23 @@ outputs in the user's workspace, never inside `<skill-root>`.
 5. Give foreground and replies distinct functions or voices. Mark the phrases
    and arrivals you want to examine. Add budgets, interactions, counterpoint,
    themes or silence only when the brief makes them testable.
-6. Render and inspect:
+6. Render the draft and inspect the report.
 
 ```text
 python "<skill-root>/scripts/run.py" compose song.py --midi song.mid --composition song.composition.json --report song.report.json
 ```
 
-7. Fix validation errors. Check the lead alone and the full arrangement across
-   section changes. Preserve the original when revising. Treat timing data as
-   listening cues. Describe changes by bar and voice. Distinguish listening
-   from score-only evidence.
-8. For a local change, inspect the part and range with `--events`. Use
-   `rhythm.transitions` to locate the entrance you heard. Choose one
-   change to try, write a small edit list, then `revise` the Composition in a
-   fresh directory. Audition both clips through the next entrance. Keep the
-   original if it serves the phrase better. See [local edits](references/diagnostics.md#local-edits).
+7. Fix validation errors. With audio access, listen to a short complete
+   thought in the mix before expanding it. Use [audition](references/diagnostics.md#audition)
+   for the focus part and backing. Check for an existing local SoundFont
+   and MIDI-capable VLC if needed. Locate the first distraction by ear.
+   Use `cues.json` to find the note. Label score-only work when audio
+   cannot be heard. Only claim listening after hearing the audio.
+8. Keep a copy. Try one musical change at a time. Use [revise](references/diagnostics.md#local-edits)
+   for local edits. Replay the same passage at a common gain through the
+   next entrance. Keep the original on a tie. Record the take, bar, part
+   and listening reason in the workspace. Recheck the full mix, including
+   the return and ending, after arranging and after the final export.
 
 ## Constraints
 
@@ -63,6 +65,7 @@ python "<skill-root>/scripts/run.py" compose song.py --midi song.mid --compositi
 - `compose SCRIPT --midi MIDI [--composition JSON] [--report JSON]`
 - `analyze COMPOSITION [--output REPORT]`
 - `compare COMPOSITION...|MIDI... [--revision] [--output REPORT]`
+- `audition COMPOSITION (--track ID | --voice ID) [--bars FIRST:LAST | --phrase ID] --out DIR [--context BARS] [--soundfont BANK.sf2] [--vlc PATH] [--synth-gain GAIN]`
 - `revise COMPOSITION EDITS (--bars FIRST:LAST | --phrase ID) (--track ID | --voice ID) --out DIR [--context BARS]`
 - `inspect [MIDI|COMPOSITION] [--schema] [--output REPORT]`
 - `self-check`
@@ -71,6 +74,6 @@ For local `inspect` and `compare` selections see [diagnostics.md](references/dia
 
 ## Interruptions
 
-The Python source is the durable checkpoint. `--composition` is written
-atomically before MIDI rendering. MIDI and report writes are also atomic.
-After interruption, rerun the same command for deterministic realization.
+Keep the source and latest accepted Composition with the edits that led
+to it. Resume from that JSON. Rerunning the original script alone omits
+later edits. Composition, MIDI and report writes are atomic per file.

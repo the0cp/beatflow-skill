@@ -6,6 +6,12 @@ additional Python library, server or network connection is needed.
 Keep all listening and review pages in English, including prompts, controls,
 accessibility labels and export messages.
 
+## Listening during composition
+
+Try the [four-bar keyboard example](audition.md) to compare a passage
+with the same melody and lighter chords. The notes also cover four short
+arrangements, including changes discarded after listening.
+
 ## Theme returns and preference
 
 To investigate a specific phrasing problem, start with the

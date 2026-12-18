@@ -176,19 +176,11 @@ def apply_revision(
     channels = assign_channels(song)
 
     def partition(performance):
-        local, protected, collisions = Counter(), Counter(), Counter()
-        held = {}
+        local, protected = Counter(), Counter()
         for n in performance.notes:
             inside = selection.matches(n) and start <= n.absolute_onset and n.absolute_end <= end
             (local if inside else protected)[note_key(n)] += 1
-            # MIDI note-offs address a channel and key, even across independent voices.
-            key = channels[n.source.track_id], n.pitch
-            previous = held.get(key)
-            if previous and previous.absolute_end > n.absolute_onset:
-                collisions[note_key(previous), note_key(n)] += 1
-                if previous.absolute_end >= n.absolute_end:
-                    continue
-            held[key] = n
+        collisions = Counter((note_key(a), note_key(b)) for a, b in performance.key_overlaps(channels))
         return local, protected, collisions
 
     old, fixed, overlaps = partition(before)

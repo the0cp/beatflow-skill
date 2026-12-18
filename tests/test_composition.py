@@ -165,7 +165,7 @@ class BeatFlowCompositionTests(unittest.TestCase):
     def test_cli_exposes_the_documented_commands(self) -> None:
         parser = build_parser()
         choices = next(action.choices for action in parser._actions if action.choices)
-        self.assertEqual(set(choices), {"compose", "analyze", "compare", "inspect", "revise", "self-check"})
+        self.assertEqual(set(choices), {"compose", "analyze", "compare", "inspect", "audition", "revise", "self-check"})
 
 
 if __name__ == "__main__":

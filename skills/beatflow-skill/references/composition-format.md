@@ -65,6 +65,11 @@ are validation errors.
 Chord events support variable note counts, optional roots, voicing ranges,
 and `top_target` when the top voice is structurally important.
 
+A named `voice` carries a single line. To isolate a piano melody on a
+shared track, give its segment a voice and keep the left-hand chords in
+a separate segment without a voice. Listen for overlapping uses of the
+same key when both hands play together.
+
 ## Reuse and development
 
 Sections hold reusable source material. Timeline occurrences play sections.

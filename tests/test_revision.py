@@ -3,11 +3,16 @@ import io
 import json
 import tempfile
 import unittest
+import wave
+from collections import Counter
 from contextlib import redirect_stdout
 from fractions import Fraction
 from pathlib import Path
+from unittest import mock
 
-from beatflow_core import Composition, compare_revisions, realize_composition, render_composition, revise
+from beatflow_core import (
+    Composition, compare_revisions, diagnose_composition, realize_composition, render_composition, revise,
+)
 from beatflow_core.cli import main
 from beatflow_core.composer import SongBuilder, beat, midi, relative
 from beatflow_core.inspect_midi import midi_performance
@@ -93,6 +98,27 @@ class RevisionTests(unittest.TestCase):
         changed = revise(self.song, self.scope, [{"segment": "line", "event": 1, "pitch": 67}])
         self.assertEqual(compare_revisions(self.song, changed)["performance"]["pairs"][0]["added"]["count"], 1)
 
+    def test_initial_draft_flags_a_shared_key_in_just_one_play(self):
+        self.song.tracks[0].channel = 4
+        self.song.timeline[1].treatments[0].transpose_semitones = -16
+        report = diagnose_composition(self.song)
+        self.assertTrue(report.structurally_valid)
+        issue, = report.issues
+        self.assertEqual((issue.code, issue.severity), ("midi_key_overlap", "warning"))
+        self.assertIn("channel 4", issue.message)
+        self.assertEqual([(loc.voice_id, loc.occurrence_id) for loc in issue.locations],
+                         [("left", "return"), ("right", "return")])
+        self.assertEqual(issue.evidence["held"]["pitch"], 48)
+        self.assertEqual(issue.evidence["attack"]["event"], 1)
+        self.assertEqual(issue.evidence["attack"]["bar"], 5)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "repeat.mid"
+            render_composition(self.song, path)
+            held, new = next(midi_performance(path).key_overlaps())
+            self.assertEqual((held.pitch, new.pitch, new.source.channel), (48, 48, 4))
+        edited = revise(self.song, self.scope, [{"segment": "line", "event": 1, "pitch": 65}])
+        self.assertEqual(compare_revisions(self.song, edited)["counts"]["resolved"], 1)
+
     def test_key_shared_by_two_voices_and_follow_up_revision(self):
         with self.assertRaisesRegex(ValueError, "overlapping MIDI key"):
             revise(self.song, self.scope, [{"segment": "line", "event": 1, "pitch": 46}])
@@ -165,6 +191,93 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(len(after.sections[0].segments), 1)
         with self.assertRaisesRegex(ValueError, "chord"):
             revise(before, scope, [{"segment": "chords", "event": 1, "pitch": 55}])
+
+    def test_audition_splits_shared_keyboard_and_locates_played_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / "song.json", Path(tmp) / "clips"
+            source.write_text(self.song.model_dump_json(), encoding="utf-8")
+            args = ["audition", str(source), "--voice", "right", "--phrase", "reply@return", "--out", str(out)]
+            with redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(main(args), 0, log.getvalue())
+            self.assertFalse(json.loads(log.getvalue())["audio"])
+            self.assertEqual({p.name for p in out.iterdir()}, {"focus.mid", "mix.mid", "backing.mid", "cues.json"})
+            cues = json.loads((out / "cues.json").read_bytes())
+            self.assertEqual(cues["selection_q"], ["23/2", "15"])
+            self.assertEqual(cues["excerpt_q"], ["17/2", "18"])
+            notes = cues["performance"]["events"]
+            self.assertEqual([n["event"] for n in notes], [1, 2])
+            self.assertEqual([n["pitch"] for n in notes], [66, 67])
+            self.assertAlmostEqual(notes[0]["song_s"], 7.2115375, places=5)
+            self.assertAlmostEqual(notes[0]["clip_s"], 2.307692)
+            self.assertAlmostEqual(notes[0]["clip_end_s"], 2.5961535, places=5)
+            clips = [midi_performance(out / f"{name}.mid") for name in ("mix", "focus", "backing")]
+            self.assertEqual({clip.length for clip in clips}, {Fraction(19, 2)})
+            mix, focus, backing = [
+                Counter((n.source.channel, n.pitch, n.absolute_onset, n.duration, n.velocity) for n in clip.notes)
+                for clip in clips
+            ]
+            self.assertEqual(focus + backing, mix)
+            self.assertEqual([key[1] for key in focus], [64, 66, 67, 69])
+            self.assertIn(36, [key[1] for key in backing])
+            self.assertIn(48, [key[1] for key in backing])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args), 2)
+            self.assertEqual(source.read_text(encoding="utf-8"), self.song.model_dump_json())
+
+    def test_audition_held_entry_cues_and_bad_selections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / "source.json", Path(tmp) / "take"
+            source.write_text(self.song.model_dump_json(), encoding="utf-8")
+            args = ["audition", str(source), "--out", str(out)]
+            for opts in ([], ["--voice", "right", "--phrase", "reply"], ["--voice", "left", "--context", "-1"],
+                         ["--track", "kit", "--bars", "1:1"], ["--track", "keys", "--bars", "5:7"],
+                         ["--track", "keys", "--synth-gain", "nan"], ["--track", "keys", "--synth-gain", "0"],
+                         ["--track", "kit", "--soundfont", str(Path(tmp) / "missing.sf2")]):
+                with self.subTest(opts=opts), redirect_stdout(io.StringIO()) as log:
+                    self.assertEqual(main(args + opts), 2)
+                    self.assertFalse(json.loads(log.getvalue())["ok"])
+                    self.assertFalse(out.exists())
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args + ["--voice", "left", "--context", "0", "--bars", "2:2"]), 0)
+            cues = json.loads((out / "cues.json").read_bytes())
+            held, crossing = cues["performance"]["events"]
+            self.assertEqual((held["song_s"], held["clip_s"], held["contained"]), (0, 0, False))
+            self.assertEqual((crossing["clip_s"], crossing["clip_end_s"]), (1.153846, 1.730769))
+            self.assertFalse(crossing["contained"])
+            focus = midi_performance(out / "focus.mid")
+            self.assertEqual([(n.absolute_onset, n.duration) for n in focus.notes], [(0, 2), (2, 1)])
+
+    def test_audition_checks_vlc_output_before_marking_a_take_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, bank = Path(tmp) / "source.json", Path(tmp) / "bank.sf2"
+            source.write_text(self.song.model_dump_json(), encoding="utf-8")
+            bank.touch()
+            args = ["audition", str(source), "--voice", "right", "--soundfont", str(bank), "--synth-gain", "0.125"]
+
+            def vlc(command, *, cwd, **kwargs):
+                self.assertIn("--synth-gain=0.125", command)
+                if sample is None:
+                    return
+                with wave.open(str(Path(cwd) / "take.wav"), "wb") as wav:
+                    wav.setparams((2, 2, 44100, 0, "NONE", ""))
+                    wav.writeframes(sample.to_bytes(2, "little", signed=True) * 2 * frames)
+
+            for sample, problem in [(None, "No usable WAV"), (0, "silence"), (-32768, "full scale"),
+                                    (32767, "full scale"), (1, "before the end"), (42, None)]:
+                out = Path(tmp) / str(sample)
+                frames = 1 if sample == 1 else 44100 * 12
+                with self.subTest(sample=sample), redirect_stdout(io.StringIO()) as log:
+                    with mock.patch("beatflow_core.audition.subprocess.run", side_effect=vlc):
+                        result = main(args + ["--out", str(out)])
+                    if problem:
+                        self.assertEqual(result, 2)
+                        self.assertIn(problem, json.loads(log.getvalue())["error"])
+                        self.assertFalse((out / "cues.json").exists())
+                        self.assertFalse((out / "mix.wav").exists())
+                        continue
+                    self.assertEqual(result, 0, log.getvalue())
+                    self.assertEqual({p.stem for p in out.glob("*.wav")}, {"mix", "focus", "backing"})
+                    self.assertEqual(json.loads((out / "cues.json").read_bytes())["synth_gain"], 0.125)
 
     def test_cli_clips_keep_context_other_parts_and_source(self):
         with tempfile.TemporaryDirectory() as tmp:

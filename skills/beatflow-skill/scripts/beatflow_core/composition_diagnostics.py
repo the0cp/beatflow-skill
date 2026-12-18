@@ -17,6 +17,7 @@ from .harmony_utils import parse_chord_symbol
 from .meter import MeterProfile
 from .performance import Performance, Selection, compare_performances, mark_repeated_landing
 from .realized_score import RealizedNote
+from .renderer import RenderError, assign_channels
 from .thematic_diagnostics import analyze_thematic_relations
 
 
@@ -351,7 +352,27 @@ def diagnose_composition(composition: Composition) -> DiagnosticReport:
     counterpoint_metrics: dict[str, Any] = {}
     thematic_metrics: dict[str, Any] = {}
     if score is not None:
-        contract_metrics = _contracts(composition, Performance.from_score(composition, score), warn)
+        performance = Performance.from_score(composition, score)
+        contract_metrics = _contracts(composition, performance, warn)
+        try:
+            channels = assign_channels(composition)
+        except RenderError as exc:
+            warn("realization", "midi_channels", str(exc), {}, "Combine parts that can share a track.")
+        else:
+            for held, attack in performance.key_overlaps(channels):
+                channel = channels[attack.source.track_id]
+                bar = performance.position(attack.absolute_onset)["bar"]
+                warn(
+                    "realization", "midi_key_overlap",
+                    f"Bar {bar}: MIDI key {attack.pitch} starts again before release on channel {channel}.",
+                    {"scope_id": f"{channel}/{attack.pitch}/{attack.absolute_onset}",
+                     "held": performance.event(held), "attack": performance.event(attack)},
+                    "Listen for a cut or retrigger. Check the voicing, release or channel assignment.",
+                    [DiagnosticLocation(path=n.source.path, occurrence_id=n.source.occurrence_id,
+                                        section_id=n.source.section_id, segment_id=n.source.segment_id,
+                                        voice_id=n.source.voice_id, onset=_text(n.local_onset))
+                     for n in (held, attack)],
+                )
         counterpoint = analyze_counterpoint(composition, score)
         thematic = analyze_thematic_relations(composition, score)
         issues.extend(counterpoint.issues)

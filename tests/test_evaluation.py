@@ -10,6 +10,11 @@ import unittest
 import mido
 from pydantic import ValidationError
 
+from beatflow_core import realize_composition
+from beatflow_core.audition import audition
+from beatflow_core.inspect_midi import midi_performance
+from beatflow_core.performance import Selection
+from evaluation import keyboard
 from evaluation.listening import Form, aggregate
 from evaluation.run import HERE, Case, Suite, audio_evidence, evaluate, match_level, midi_evidence, summarize
 
@@ -37,6 +42,27 @@ class EvaluationTests(unittest.TestCase):
         notes.append(mido.Message("note_off", note=60, time=release-1440))
         midi.save(self.midi)
         return midi
+
+    def test_keyboard_example_preserves_the_right_hand(self):
+        song = keyboard.build()
+        score = realize_composition(song)
+        draft, lighter = self.folder / "draft", self.folder / "lighter"
+        for folder in (draft, lighter):
+            scope = Selection(voice="right", phrase=f"theme@{folder.name}")
+            cues = audition(song, score, scope, 0, folder)
+            last = cues["performance"]["events"][-1]
+            self.assertEqual((last["pitch"], last["event"]), (58, 18))
+            self.assertAlmostEqual(last["clip_s"], 9.286, places=3)
+        self.assertEqual((draft / "focus.mid").read_bytes(), (lighter / "focus.mid").read_bytes())
+        first, second = [midi_performance(folder / "backing.mid").notes for folder in (draft, lighter)]
+        self.assertTrue(any(n.source.channel == 0 for n in first))
+        for a, b in zip(first, second, strict=True):
+            self.assertEqual((a.source.channel, a.absolute_onset, a.duration, a.pitch),
+                             (b.source.channel, b.absolute_onset, b.duration, b.pitch))
+            if a.source.channel == 0:
+                self.assertLess(b.velocity, a.velocity)
+            else:
+                self.assertEqual(b.velocity, a.velocity)
 
     def test_boundary_release_held_note_and_missing_part(self):
         self.write_midi()

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import groupby, islice, pairwise
@@ -74,6 +75,19 @@ class Performance:
             "tactus": str(1 + self.meter.within_bar(at) / self.meter.tactus),
             "quarter": str(at),
         }
+
+    def key_overlaps(self, channels: dict[str, int] | None = None) -> Iterator[tuple[RealizedNote, RealizedNote]]:
+        """A MIDI note-off addresses a channel and key, even across independent voices."""
+        held = {}
+        for note in self.notes:
+            channel = channels[note.source.track_id] if channels is not None else note.source.channel
+            key = channel, note.pitch
+            previous = held.get(key)
+            if previous and previous.absolute_end > note.absolute_onset:
+                yield previous, note
+                if previous.absolute_end >= note.absolute_end:
+                    continue
+            held[key] = note
 
     def event(self, note: RealizedNote) -> dict[str, Any]:
         ref = note.source

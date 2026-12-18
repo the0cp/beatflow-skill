@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `audition` exports synchronized MIDI for the mix, an isolated part and
+  the remaining parts. A cue sheet links playback times to editable notes.
+  With a local SoundFont and VLC, it also renders WAV previews at a
+  shared gain and flags full-scale samples. No new Python dependencies
+  are required.
+- `compose` and `analyze` now report overlapping attacks on a shared
+  MIDI key and identify both events, including hands on the same track.
+- The writing workflow now checks a short draft by ear before expansion,
+  compares revisions in context and revisits the final export. A
+  [keyboard example](evaluation/audition.md) reproduces a listening pass.
 - `revise` applies an edit list to a copy of a Composition. It checks the
   performed notes outside the requested part and time range and exports
   before and after MIDI excerpts with context.

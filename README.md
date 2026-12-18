@@ -58,9 +58,10 @@ musical brief
 ```
 
 There is no public Project/Clip/Link layer. The renderer and analyzers consume
-the same realized score. Diagnostics test only explicit contracts—duration,
-phrases, arrivals, silence, role interaction, counterpoint, and thematic
-relationships—and never assign a universal quality score.
+the same realized score. Diagnostics check explicit contracts for duration,
+phrasing, arrivals, silence, role interaction, counterpoint and thematic
+relationships. They also locate playback issues such as two parts sharing
+an active MIDI key. BeatFlow leaves musical judgment to the listener.
 
 ## Install
 
@@ -135,9 +136,9 @@ python skills/beatflow-skill/scripts/run.py compose song.py \
   --report song.report.json
 ```
 
-The source file is the durable checkpoint. Composition, MIDI, and reports use
-atomic writes. If a run is interrupted, rerun the same command; realization is
-deterministic and inexpensive.
+The script reproduces the first take. Keep the latest accepted Composition
+and the edit lists for later revisions. Composition, MIDI and report writes
+are atomic per file.
 
 ## Commands
 
@@ -152,6 +153,26 @@ python skills/beatflow-skill/scripts/run.py compare first.json second.json --fun
 python skills/beatflow-skill/scripts/run.py inspect --schema --output composition.schema.json
 python skills/beatflow-skill/scripts/run.py self-check
 ```
+
+## Listen to a draft
+
+Start with a passage that crosses into the next section. Play the mix
+before isolating the part that caught your ear.
+
+```bash
+python skills/beatflow-skill/scripts/run.py audition song.composition.json --track trk_keys --bars 1:2 --out listen-1
+```
+
+The folder contains aligned MIDI copies of the mix, selected part and
+remaining parts. For WAV previews, add `--soundfont /path/to/bank.sf2`
+with a local VLC build that supports MIDI. Supply `--vlc /path/to/vlc`
+if needed. The [audition guide](skills/beatflow-skill/references/diagnostics.md#audition)
+explains how to trace a time in `cues.json` back to a played note.
+Try one change and replay the transition at the same gain. Keep the
+original if the edit loses the part of the phrase you liked.
+The [keyboard example](evaluation/audition.md) plays the same four
+bars twice with a lighter left hand on the repeat. Try isolating the
+right hand, then use the cue sheet to find its last note.
 
 ## Revise one passage
 

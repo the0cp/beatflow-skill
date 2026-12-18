@@ -32,3 +32,8 @@ segment gets a disabled variant enabled only in the edited play. The play
 retains its treatments and thematic references. The whole score is realized
 again and checked before any output. The CLI writes files atomically. Keep
 the source script, Composition checkpoint and edit list to reproduce a take.
+
+`audition` partitions the realized segments by track or voice before
+calling the same excerpt renderer. The optional VLC pass works on private
+MIDI copies and adds decay time there. The evaluation renderer shares that
+pass. The skill has no dependency on the evaluation directory.

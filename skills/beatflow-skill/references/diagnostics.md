@@ -7,6 +7,11 @@ IDs, timeline/harmony gaps, out-of-bounds or unrepresentable timing,
 unsupported chords, invalid functional degrees, monophonic overlap, and
 inconsistent voice/counterpoint ownership.
 
+The `midi_key_overlap` warning flags a second attack while the same MIDI
+key is held on the same channel (numbered from zero). Check `held` and
+`attack` and listen to both parts together. A note-off may cut a new
+attack short. The warning leaves the score unchanged.
+
 ## What was played
 
 Read `diagnostics.metrics.contracts.performance` in the compose or analyze
@@ -98,6 +103,37 @@ shows up to 16 changes. Use smaller windows of bars or `--events` for detail.
 Unfiltered JSON differences include all parts, with foreground as the default
 listening focus when present. Tempo, program and controller changes are outside
 the note comparison. Similarity is descriptive. No candidate gets a taste score.
+
+## Audition
+
+```text
+audition song.json --track piano --bars 5:8 --out listen-1
+audition song.json --voice right --phrase reply@return --out listen-2 --soundfont bank.sf2
+```
+
+Use a fresh folder per take. The whole piece is the default range.
+`mix.mid`, `focus.mid` and `backing.mid` share a clock and include one bar
+of context on each side where available. `--context 0` removes that margin.
+The focus follows the selected track or voice through the context too.
+Other voices on the same track stay in the backing. A voice alone can
+leave a silent backing. The cuts reattack held entries and trim releases.
+
+For WAV copies, supply a local SoundFont and a VLC build with FluidSynth
+MIDI support. Pass `--vlc` with the absolute executable path if needed.
+The renderer allows three seconds for decay. All three previews use
+`--synth-gain 0.25` by default. If a sample reaches full scale, retry
+with lower gain in a new folder. Use the same bank and gain on both sides
+of a comparison. Shared controllers, effects and sample tails can sound
+different in isolation. You can also play the MIDI with your own instruments.
+`cues.json` is written last, after all requested outputs succeed.
+
+Listen to the mix first. Mark a moment in clip seconds. Look it up in
+`cues.json` under `performance.events`. `clip_s` and `clip_end_s` bracket
+the key in the excerpt. `song_s` locates the original attack. These
+times follow the MIDI tempo and exclude any audio latency. Match the
+`offset_q` to `rhythm.transitions`. Inspect the adjacent bar if the
+problem is in the lead-in or the following reply. Only the selected
+range is listed for editing.
 
 ## Local edits
 

@@ -51,14 +51,13 @@ notes have distinct onsets even under `--top`.
 
 ## Revise by ear
 
-Isolate one change. Hold the backing, sound, level and following entrance
-fixed. Shuffle the takes. Allow ties and the original. Recheck on another
-song before generalizing. Label score-only observations when playback is
-unavailable.
+Choose a short passage that includes a change and its consequence.
+Decide what should survive the edit. For a song, hum the hook after a
+pause. For a groove, follow the pulse when the drums drop out. For a
+solo, follow the line from the pickup through its destination.
 
-Find the first moment the line loses you. Listen from the pickup through
-the next reply. Check that arrival in `rhythm.transitions`. Pick one test
-that fits what you hear. Leave a deliberate breath or repetition alone.
+Hear the mix, the focus alone, then the backing at the same moment.
+Pick one test that fits what you hear. Leave a deliberate breath alone.
 
 - Tap the attacks. If the grouping keeps restarting, move a few attacks
   across the bar. Keep lengths and pitches. Where does the space move?
@@ -66,8 +65,11 @@ that fits what you hear. Leave a deliberate breath or repetition alone.
   Check the tail on the actual patch. A pluck may already have decayed.
 - If every pair leans the same way, exchange two accents. If the accent
   lands well but the tune wanders, sing a different route to the arrival.
-- If the line works alone, keep it. Try moving a bass attack into the
-  gap, or change the bass pitch if the arrival needs different harmony.
+- If the line works alone, keep it. Check which parts compete at the
+  entrance. Try a quieter or later reply, a thinner voicing or a bass
+  answer in the gap. A low MIDI velocity can still sound prominent.
 
-Return to the original between tests. Check the harmony and the next
-entrance in the full mix before keeping a change.
+Return to the same source between alternatives. Shuffle listening order
+when practical. Listen past the edit. Can you still follow the hook and
+pulse? If the original works, stop. Check the chosen version in context
+at the intended sound and level. Revisit the ending after a short break.

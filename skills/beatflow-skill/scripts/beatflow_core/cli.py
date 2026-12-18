@@ -151,7 +151,7 @@ def _selection(args: argparse.Namespace) -> Selection:
         "bars": bounds(args.bars, "--bars", 1, 1_000_000), "phrase": args.phrase,
         "track": args.track, "voice": args.voice,
     }
-    if args.command == "revise":
+    if args.command in ("revise", "audition"):
         return Selection(**scope)
     if args.function_name and args.function_name not in get_args(MusicalFunction):
         raise ValueError(f"Unknown musical function '{args.function_name}'.")
@@ -161,6 +161,36 @@ def _selection(args: argparse.Namespace) -> Selection:
         window_bars=args.window_bars, events=args.events,
         top=args.top, exclude=tuple(args.exclude_event),
     )
+
+
+def command_audition(args: argparse.Namespace) -> int:
+    from mido import MidiFile
+
+    from .audition import audition, render_wav
+
+    try:
+        if args.context < 0:
+            raise ValueError("--context must be non-negative.")
+        out = args.out.expanduser().resolve()
+        if out.exists() and any(out.iterdir()):
+            raise ValueError("Use a fresh --out directory for each take.")
+        if not 0 < args.synth_gain <= 10:
+            raise ValueError("--synth-gain must be above zero and at most 10.")
+        soundfont = args.soundfont.expanduser().resolve(strict=True) if args.soundfont else None
+        song = _load_composition(args.source)
+        report = audition(song, realize_composition(song), _selection(args), args.context, out)
+        if soundfont:
+            for part in ("mix", "focus", "backing"):
+                render_wav(MidiFile(out / f"{part}.mid"), out / f"{part}.wav", soundfont, args.vlc, args.synth_gain)
+            report.update(soundfont=soundfont.name, synth_gain=args.synth_gain)
+        report["source"] = str(Path(args.source).resolve())
+        _write_json(report, out / "cues.json")
+        _write_json({"ok": True, "out": str(out), "audio": bool(soundfont),
+                     "selection_in_clip_s": report["selection_in_clip_s"], "excerpt_s": report["excerpt_s"]})
+        return 0
+    except (OSError, ValueError) as error:
+        _write_json(_error(error, args.source))
+        return 2
 
 
 def command_revise(args: argparse.Namespace) -> int:
@@ -377,7 +407,16 @@ def build_parser() -> argparse.ArgumentParser:
     revise.add_argument("--context", type=int, default=1, help="Extra bars on each side of the selection.")
     revise.set_defaults(function=command_revise)
 
-    for command in (inspect, compare, revise):
+    audition = commands.add_parser("audition", help="Export aligned mix, focus and backing clips with event times.")
+    audition.add_argument("source", help="Composition JSON.")
+    audition.add_argument("--out", required=True, type=Path, help="Empty output directory.")
+    audition.add_argument("--context", type=int, default=1, help="Extra bars on each side of the selection.")
+    audition.add_argument("--soundfont", type=Path, help="Local SoundFont for optional VLC WAV previews.")
+    audition.add_argument("--synth-gain", type=float, default=0.25, help="VLC synthesis gain for all WAVs (default 0.25).")
+    audition.add_argument("--vlc", default="vlc", help="VLC command or absolute executable path.")
+    audition.set_defaults(function=command_audition)
+
+    for command in (inspect, compare, revise, audition):
         command.add_argument("--bars", metavar="FIRST:LAST", help="Inclusive bar numbers, starting at 1.")
         command.add_argument("--phrase", help="Declared phrase ID, qualified with @occurrence_id for repeats.")
         command.add_argument("--track", help="Composition track ID or zero-based MIDI track number.")

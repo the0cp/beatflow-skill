@@ -4,11 +4,17 @@
 import argparse
 import json
 import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import mido
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "beatflow-skill" / "scripts"))
+
+from beatflow_core.audition import render_wav
 
 
 def render(out: Path, sf: Path, vlc: str) -> None:
@@ -39,38 +45,7 @@ def render(out: Path, sf: Path, vlc: str) -> None:
                     for track in mid.tracks[1:]:
                         if part == track.name or (part == "bed" and track.name not in groups[:2]):
                             song.tracks.append(track.copy())
-                    tempo = next(m.tempo for m in song.tracks[0] if m.type == "set_tempo")
-                    song.tracks[0].append(
-                        mido.Message(
-                            "control_change",
-                            channel=0,
-                            control=123,
-                            value=0,
-                            time=round(mido.second2tick(3, song.ticks_per_beat, tempo)),
-                        )
-                    )
-                    source = folder / "score.mid"
-                    song.save(source)
-                    subprocess.run(
-                        [
-                            vlc,
-                            "-I",
-                            "dummy",
-                            "--no-one-instance",
-                            "--no-video",
-                            "--no-media-library",
-                            "--no-repeat",
-                            "--no-loop",
-                            "--soundfont=" + str(sf),
-                            "--sout=#transcode{acodec=s16l,channels=2,samplerate=44100}:std{access=file,mux=wav,dst=take.wav}",
-                            "--play-and-exit",
-                            source,
-                        ],
-                        cwd=folder,
-                        check=True,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        timeout=100,
-                    )
+                    render_wav(song, folder / "take.wav", sf, vlc)
                     subprocess.run(
                         [*cmd, "-i", "take.wav", "-map_metadata", "-1", stem], cwd=folder, check=True
                     )
